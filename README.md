@@ -38,7 +38,7 @@ Ankaraa is an AI-powered Catalogue Operating System for fashion retailers. Turn 
 
 1. **Clone the repository**
    ```bash
-   git clone <repository-url>
+   git clone https://github.com/Zion-123456/ankaraa.git
    cd Ankaraa
    ```
 
