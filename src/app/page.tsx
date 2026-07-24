@@ -4,8 +4,16 @@ import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Navigation } from '@/components/navigation';
 import { Camera, ArrowRight, Package, Clock, CheckCircle2, FileText } from 'lucide-react';
+import { useProducts, useCollections } from '@/hooks';
 
 export default function Home() {
+  const { data: products = [] } = useProducts();
+  const { data: recentCollections = [] } = useCollections();
+
+  const preparing = products.filter(p => p.status === 'available').length;
+  const published = products.filter(p => p.status === 'sold').length;
+  const needsReview = products.filter(p => p.status === 'reserved').length;
+
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return 'Good morning';
@@ -15,7 +23,6 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-background pb-24">
-      {/* Hero Section */}
       <div className="px-6 pt-12 pb-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -26,8 +33,6 @@ export default function Home() {
           <h1 className="text-4xl font-semibold tracking-tight mb-4">
             Ready for today's arrivals?
           </h1>
-          
-          {/* Primary CTA */}
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -44,7 +49,6 @@ export default function Home() {
             </Button>
           </motion.div>
 
-          {/* Workflow Steps */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -69,7 +73,6 @@ export default function Home() {
         </motion.div>
       </div>
 
-      {/* Today's Collection */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -78,26 +81,24 @@ export default function Home() {
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-semibold">Today's Collection</h2>
-          <span className="text-2xl font-light text-muted-foreground">12</span>
+          <span className="text-2xl font-light text-muted-foreground">{products.length}</span>
         </div>
-        
         <div className="space-y-3">
           <div className="flex items-center justify-between py-3 border-b border-border/50">
             <span className="text-muted-foreground">Preparing</span>
-            <span className="font-medium">8</span>
+            <span className="font-medium">{preparing}</span>
           </div>
           <div className="flex items-center justify-between py-3 border-b border-border/50">
             <span className="text-muted-foreground">Published</span>
-            <span className="font-medium">3</span>
+            <span className="font-medium">{published}</span>
           </div>
           <div className="flex items-center justify-between py-3">
             <span className="text-muted-foreground">Needs Review</span>
-            <span className="font-medium">1</span>
+            <span className="font-medium">{needsReview}</span>
           </div>
         </div>
       </motion.div>
 
-      {/* Recent Collections */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -105,34 +106,37 @@ export default function Home() {
         className="px-6"
       >
         <h2 className="text-xl font-semibold mb-4">Recent Collections</h2>
-        
-        <div className="space-y-4">
-          {[
-            { name: "Yesterday's Arrivals", count: 15, time: 'Yesterday' },
-            { name: 'Premium Lace', count: 8, time: '2 days ago' },
-            { name: 'Ankara Special', count: 22, time: '3 days ago' },
-          ].map((collection, index) => (
-            <motion.div
-              key={collection.name}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.7 + index * 0.1 }}
-              className="group cursor-pointer"
-              onClick={() => window.location.href = '/collections'}
-            >
-              <div className="flex items-center justify-between py-4 border-b border-border/50 group-hover:border-border transition-colors">
-                <div>
-                  <p className="font-medium text-lg">{collection.name}</p>
-                  <p className="text-sm text-muted-foreground">{collection.count} products</p>
+        {recentCollections.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">
+            No collections yet
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {recentCollections.map((collection, index) => (
+              <motion.div
+                key={collection.id}
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.7 + index * 0.1 }}
+                className="group cursor-pointer"
+                onClick={() => window.location.href = '/collections'}
+              >
+                <div className="flex items-center justify-between py-4 border-b border-border/50 group-hover:border-border transition-colors">
+                  <div>
+                    <p className="font-medium text-lg">{collection.name}</p>
+                    <p className="text-sm text-muted-foreground">{collection.productIds.length} products</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm text-muted-foreground">
+                      {collection.updatedAt ? new Date(collection.updatedAt).toLocaleDateString() : 'Just now'}
+                    </p>
+                    <ArrowRight className="h-5 w-5 text-muted-foreground/50 group-hover:text-foreground transition-colors mt-1 ml-auto" />
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className="text-sm text-muted-foreground">{collection.time}</p>
-                  <ArrowRight className="h-5 w-5 text-muted-foreground/50 group-hover:text-foreground transition-colors mt-1 ml-auto" />
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </div>
+              </motion.div>
+            ))}
+          </div>
+        )}
       </motion.div>
 
       <Navigation />

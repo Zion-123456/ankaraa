@@ -1,63 +1,29 @@
 'use client';
 
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Navigation } from '@/components/navigation';
 import { ChevronLeft, ChevronRight, Edit2, Check, X, Sparkles, Tag, DollarSign } from 'lucide-react';
-import { Product } from '@/types';
-
-// Mock data - in real app this would come from AI processing
-const mockProducts: Product[] = [
-  {
-    id: '1',
-    title: 'Beautiful Ankara Fabric - Blue Floral',
-    description: 'Premium quality Ankara fabric with intricate floral patterns',
-    price: 8500,
-    images: ['https://via.placeholder.com/400x400/3b82f6/ffffff?text=Ankara+1'],
-    status: 'available',
-    collections: ["Today's Arrivals", 'Ankara', 'Blue'],
-    colors: ['Blue', 'White'],
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    sellerId: '',
-  },
-  {
-    id: '2',
-    title: 'Lace Fabric - Gold Premium',
-    description: 'Elegant lace fabric perfect for special occasions',
-    price: 15000,
-    images: ['https://via.placeholder.com/400x400/f59e0b/ffffff?text=Lace+1'],
-    status: 'available',
-    collections: ["Today's Arrivals", 'Lace', 'Premium'],
-    colors: ['Gold', 'White'],
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    sellerId: '',
-  },
-  {
-    id: '3',
-    title: 'Ankara - Red Geometric',
-    description: 'Bold geometric patterns on high-quality fabric',
-    price: 7500,
-    images: ['https://via.placeholder.com/400x400/ef4444/ffffff?text=Ankara+2'],
-    status: 'available',
-    collections: ["Today's Arrivals", 'Ankara', 'Red'],
-    colors: ['Red', 'Black'],
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    sellerId: '',
-  },
-];
+import { useProducts } from '@/hooks';
 
 export default function ReviewPage() {
+  const queryClient = useQueryClient();
+  const { data: products = [], isLoading } = useProducts();
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [products, setProducts] = useState<Product[]>(mockProducts);
   const [editing, setEditing] = useState(false);
-  const [editedProduct, setEditedProduct] = useState<Product>(mockProducts[0]);
+  const [editedProduct, setEditedProduct] = useState(products[0]);
 
   const currentProduct = products[currentIndex];
+
+  const handleSave = () => {
+    queryClient.setQueryData(['products'], (old: unknown[]) =>
+      old?.map((p, i) => (i === currentIndex ? editedProduct : p)) ?? products
+    );
+    setEditing(false);
+  };
 
   const handleNext = () => {
     if (currentIndex < products.length - 1) {
@@ -78,11 +44,6 @@ export default function ReviewPage() {
   const handleEdit = () => {
     setEditing(true);
     setEditedProduct(currentProduct);
-  };
-
-  const handleSave = () => {
-    setProducts(prev => prev.map((p, i) => i === currentIndex ? editedProduct : p));
-    setEditing(false);
   };
 
   const handleCancel = () => {

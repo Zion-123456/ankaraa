@@ -6,67 +6,16 @@ import { Header } from '@/components/header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/empty-state';
-import { Search, Filter, MessageCircle, Heart, Share2 } from 'lucide-react';
-
-// Mock products for shop
-const shopProducts = [
-  {
-    id: '1',
-    title: 'Beautiful Ankara Fabric - Blue Floral',
-    price: 8500,
-    image: 'https://via.placeholder.com/400x400?text=Ankara+1',
-    status: 'available',
-    collections: ['Ankara', 'Blue'],
-  },
-  {
-    id: '2',
-    title: 'Lace Fabric - Gold Premium',
-    price: 15000,
-    image: 'https://via.placeholder.com/400x400?text=Lace+1',
-    status: 'available',
-    collections: ['Lace', 'Premium'],
-  },
-  {
-    id: '3',
-    title: 'Ankara - Red Geometric',
-    price: 7500,
-    image: 'https://via.placeholder.com/400x400?text=Ankara+2',
-    status: 'reserved',
-    collections: ['Ankara', 'Red'],
-  },
-  {
-    id: '4',
-    title: 'Plain Cotton - White',
-    price: 5000,
-    image: 'https://via.placeholder.com/400x400?text=Cotton+1',
-    status: 'available',
-    collections: ['Plain', 'Budget'],
-  },
-  {
-    id: '5',
-    title: 'Floral Print - Multi',
-    price: 9500,
-    image: 'https://via.placeholder.com/400x400?text=Floral+1',
-    status: 'sold',
-    collections: ['Floral', 'Premium'],
-  },
-  {
-    id: '6',
-    title: 'Ankara - Green Pattern',
-    price: 8000,
-    image: 'https://via.placeholder.com/400x400?text=Ankara+3',
-    status: 'available',
-    collections: ['Ankara', 'Green'],
-  },
-];
+import { Search, MessageCircle } from 'lucide-react';
+import { useProducts } from '@/hooks';
 
 export default function ShopPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all');
+  const { data: products = [], isLoading } = useProducts();
 
-  const filteredProducts = shopProducts.filter(product => {
+  const filteredProducts = products.filter(product => {
     const matchesSearch = product.title.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesFilter = selectedFilter === 'all' || product.status === selectedFilter;
     return matchesSearch && matchesFilter;
@@ -130,11 +79,11 @@ export default function ShopPage() {
                 <Card className="overflow-hidden">
                   <div className="relative aspect-square">
                     <img
-                      src={product.image}
+                      src={product.images[0]}
                       alt={product.title}
                       className="w-full h-full object-cover"
                     />
-                    <div className="absolute top-2 right-2 w-3 h-3 rounded-full border-2 border-white" 
+                    <div className="absolute top-2 right-2 w-3 h-3 rounded-full border-2 border-white"
                          style={{ backgroundColor: getStatusColor(product.status) }} />
                   </div>
                   <CardContent className="p-3">
@@ -170,7 +119,7 @@ export default function ShopPage() {
             ))}
           </div>
         ) : (
-          <EmptyState type="shop" message="No products match your search" />
+          <EmptyState type="shop" message={isLoading ? 'Loading products...' : 'No products match your search'} />
         )}
       </div>
     </div>
