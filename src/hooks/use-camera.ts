@@ -26,11 +26,6 @@ export function useCamera(options: UseCameraOptions = {}) {
       });
 
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-
       setIsActive(true);
       setHasPermission(true);
     } catch (err) {
@@ -79,6 +74,13 @@ export function useCamera(options: UseCameraOptions = {}) {
       }, 'image/jpeg', 0.85);
     });
   }, []);
+
+  useEffect(() => {
+    if (isActive && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [isActive]);
 
   useEffect(() => {
     return () => {
