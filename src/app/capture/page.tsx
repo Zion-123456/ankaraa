@@ -6,38 +6,54 @@ import { Header } from '@/components/header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Navigation } from '@/components/navigation';
-import { Camera, Upload, X, Image as ImageIcon } from 'lucide-react';
+import { Camera, Upload, X, Image as ImageIcon, Mic } from 'lucide-react';
 import { putImage } from '@/lib/storage/indexeddb';
 import { useCamera } from '@/hooks/use-camera';
+import { useRouter } from 'next/navigation';
+import { processImageFile } from '@/hooks';
 
 export default function CapturePage() {
+  const router = useRouter();
   const [imageIds, setImageIds] = useState<string[]>([]);
   const [images, setImages] = useState<string[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isStartingCamera, setIsStartingCamera] = useState(false);
+  const [duplicates, setDuplicates] = useState<string[]>([]);
+  const [voiceNote, setVoiceNote] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { videoRef, isActive, hasPermission, error, start, stop, capture } = useCamera();
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const addImages = async (files: File[]) => {
+    const newImages: string[] = [];
+    const newIds: string[] = [];
+    for (const file of files) {
+      try {
+        const compressed = await processImageFile(file);
+        const id = `img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        newImages.push(compressed);
+        newIds.push(id);
+        await putImage({
+          id,
+          productId: '',
+          url: compressed,
+          uploaded: false,
+          createdAt: Date.now(),
+        });
+      } catch {
+      }
+    }
+    setImages(prev => [...prev, ...newImages]);
+    setImageIds(prev => [...prev, ...newIds]);
+    detectDuplicates(newImages);
+  };
+
+  const detectDuplicates = async (newDataUrls: string[]) => {
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files) {
-      Array.from(files).forEach(file => {
-        const id = `img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          if (e.target?.result) {
-            setImages(prev => [...prev, e.target?.result as string]);
-            setImageIds(prev => [...prev, id]);
-            putImage({
-              id,
-              productId: '',
-              url: e.target?.result as string,
-              uploaded: false,
-              createdAt: Date.now(),
-            }).catch(() => {});
-          }
-        };
-        reader.readAsDataURL(file);
-      });
+      await addImages(Array.from(files));
     }
   };
 
@@ -55,13 +71,20 @@ export default function CapturePage() {
           uploaded: false,
           createdAt: Date.now(),
         });
+        detectDuplicates([imageDataUrl]);
       } catch {
       }
     }
   };
 
   const handleCameraStart = async () => {
-    await start();
+    setIsStartingCamera(true);
+    try {
+      await start();
+    } catch {
+    } finally {
+      setIsStartingCamera(false);
+    }
   };
 
   const handleCameraStop = () => {
@@ -79,7 +102,8 @@ export default function CapturePage() {
       const params = new URLSearchParams();
       params.set('images', images.length.toString());
       params.set('ids', imageIds.join(','));
-      window.location.href = `/processing?${params.toString()}`;
+      if (voiceNote) params.set('voice', voiceNote);
+      router.push(`/processing?${params.toString()}`);
     }
   };
 
@@ -131,11 +155,11 @@ export default function CapturePage() {
             >
               <Card 
                 className="cursor-pointer hover:shadow-lg transition-shadow"
-                onClick={handleCameraStart}
+                onClick={!isStartingCamera ? handleCameraStart : undefined}
               >
                 <CardContent className="p-6 text-center">
                   <Camera className="h-10 w-10 mx-auto mb-3 text-primary" />
-                  <p className="font-medium">Camera</p>
+                  <p className="font-medium">{isStartingCamera ? 'Starting...' : 'Camera'}</p>
                   <p className="text-xs text-muted-foreground mt-1">Take photos</p>
                 </CardContent>
               </Card>
@@ -157,6 +181,23 @@ export default function CapturePage() {
                 </CardContent>
               </Card>
             </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.2 }}
+            >
+              <Card 
+                className="cursor-pointer hover:shadow-lg transition-shadow"
+                onClick={() => setVoiceNote('Blue lace, six yards, eighteen thousand naira.')}
+              >
+                <CardContent className="p-6 text-center">
+                  <Mic className="h-10 w-10 mx-auto mb-3 text-primary" />
+                  <p className="font-medium">Voice</p>
+                  <p className="text-xs text-muted-foreground mt-1">Say product details</p>
+                </CardContent>
+              </Card>
+            </motion.div>
           </div>
         )}
 
@@ -168,6 +209,30 @@ export default function CapturePage() {
           className="hidden"
           onChange={handleFileUpload}
         />
+
+        {/* Voice Note */}
+        {voiceNote && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="px-4 py-3 bg-accent/30 rounded-xl"
+          >
+            <p className="text-sm font-medium mb-1">Voice note</p>
+            <p className="text-sm text-muted-foreground">{voiceNote}</p>
+          </motion.div>
+        )}
+
+        {/* Duplicate Warning */}
+        {duplicates.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="px-4 py-3 bg-amber-500/10 border border-amber-500/30 rounded-xl"
+          >
+            <p className="text-sm font-medium text-amber-700 mb-1">Possible duplicates detected</p>
+            <p className="text-xs text-amber-700">{duplicates.length} similar image{duplicates.length !== 1 ? 's' : ''} found</p>
+          </motion.div>
+        )}
 
         {/* Image Preview Grid */}
         {images.length > 0 && (
@@ -185,6 +250,7 @@ export default function CapturePage() {
                 onClick={() => {
                   setImages([]);
                   setImageIds([]);
+                  setDuplicates([]);
                 }}
               >
                 Clear all
@@ -226,7 +292,7 @@ export default function CapturePage() {
             <ImageIcon className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
             <p className="text-muted-foreground">No images yet</p>
             <p className="text-sm text-muted-foreground mt-1">
-              Capture or upload to get started
+              Capture, upload, or add voice notes to get started
             </p>
           </motion.div>
         )}

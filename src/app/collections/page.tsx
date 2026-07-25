@@ -4,8 +4,10 @@ import { motion } from 'framer-motion';
 import { Navigation } from '@/components/navigation';
 import { Plus, Clock, FileText } from 'lucide-react';
 import { useCollections } from '@/hooks';
+import { useRouter } from 'next/navigation';
 
 export default function CollectionsPage() {
+  const router = useRouter();
   const { data: collections = [], isLoading } = useCollections();
 
   return (
@@ -29,7 +31,7 @@ export default function CollectionsPage() {
       >
         <button
           className="w-full py-6 rounded-2xl border-2 border-dashed border-border/50 hover:border-border hover:bg-accent/30 transition-all group"
-          onClick={() => window.location.href = '/capture'}
+          onClick={() => router.push('/capture')}
         >
           <div className="flex items-center justify-center gap-3">
             <Plus className="h-6 w-6 text-muted-foreground group-hover:text-foreground transition-colors" />
@@ -62,7 +64,7 @@ export default function CollectionsPage() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.3 + index * 0.08 }}
                 className="group cursor-pointer"
-                onClick={() => window.location.href = `/collections/${collection.id}`}
+                onClick={() => router.push(`/collections/${collection.id}`)}
               >
                 <div className="relative overflow-hidden rounded-2xl shadow-soft group-hover:shadow-medium transition-all duration-300">
                   <div className="aspect-[4/3] relative overflow-hidden">

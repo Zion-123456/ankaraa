@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Check, Sparkles, AlertCircle, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { getImagesByProduct, putProduct, type ProductRecord, getProduct } from '@/lib/storage/indexeddb';
-import { getSupabaseClient } from '@/lib/services/supabase';
+import { getImagesByProduct, putProduct, type ProductRecord } from '@/lib/storage/indexeddb';
+import { uploadImageToCloudinary } from '@/lib/services/cloudinary';
+import { Button } from '@/components/ui/button';
 
 interface ProcessingStep {
   id: string;
@@ -19,33 +20,25 @@ export default function ProcessingPage() {
   const router = useRouter();
   const [steps, setSteps] = useState<ProcessingStep[]>([
     { id: '1', name: 'Compressing images', status: 'pending', progress: 0 },
-    { id: '2', name: 'Uploading to cloud', status: 'pending', progress: 0 },
-    { id: '3', name: 'Analyzing fabric patterns', status: 'pending', progress: 0 },
-    { id: '4', name: 'Extracting product details', status: 'pending', progress: 0 },
-    { id: '5', name: 'Creating catalogue entries', status: 'pending', progress: 0 },
+    { id: '2', name: 'Creating catalogue entries', status: 'pending', progress: 0 },
+    { id: '3', name: 'Ready for review', status: 'pending', progress: 0 },
   ]);
   const [currentStep, setCurrentStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [isComplete, setIsComplete] = useState(false);
   const [productIds, setProductIds] = useState<string[]>([]);
-  const stepsRef = useRef(steps);
   const abortRef = useRef(false);
 
   useEffect(() => {
-    stepsRef.current = steps;
-  }, [steps]);
-
-  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const imageCount = parseInt(params.get('images') || '0', 10);
     const imageIds = params.get('ids')?.split(',').filter(Boolean) || [];
 
-    if (imageCount === 0 && imageIds.length === 0) {
+    if (imageIds.length === 0) {
       setError('No images to process. Please capture or upload images first.');
       return;
     }
 
-    processImages(imageIds.length > 0 ? imageIds : []);
+    processImages(imageIds);
 
     return () => {
       abortRef.current = true;
@@ -55,9 +48,7 @@ export default function ProcessingPage() {
   async function processImages(imageIds: string[]) {
     try {
       const allImages = await getImagesByProduct('');
-      const imagesToProcess = imageIds.length > 0
-        ? allImages.filter(img => imageIds.includes(img.id))
-        : allImages;
+      const imagesToProcess = allImages.filter(img => imageIds.includes(img.id));
 
       if (imagesToProcess.length === 0) {
         setError('No images found to process.');
@@ -66,7 +57,7 @@ export default function ProcessingPage() {
 
       const createdProductIds: string[] = [];
 
-      for (let i = 0; i < stepsRef.current.length; i++) {
+      for (let i = 0; i < steps.length; i++) {
         if (abortRef.current) throw new Error('Processing cancelled');
 
         const stepIndex = i;
@@ -76,7 +67,13 @@ export default function ProcessingPage() {
         ));
 
         try {
-          await runStepWithProgress(stepsRef.current[stepIndex], 600);
+          if (stepIndex === 0) {
+            await compressImages(imagesToProcess, stepIndex);
+          } else if (stepIndex === 1) {
+            await createProducts(imagesToProcess, stepIndex, createdProductIds);
+          } else {
+            await markReady(stepIndex);
+          }
 
           setSteps(prev => prev.map((step, index) =>
             index === stepIndex ? { ...step, status: 'completed' as const, progress: 100 } : step
@@ -85,71 +82,84 @@ export default function ProcessingPage() {
           setSteps(prev => prev.map((step, index) =>
             index === stepIndex ? { ...step, status: 'error' as const, error: (err as Error).message } : step
           ));
-          setError(`Step "${stepsRef.current[stepIndex].name}" failed. Retrying...`);
-          await retryStep(stepsRef.current[stepIndex]);
+          setError(`Step "${steps[stepIndex].name}" failed.`);
+          return;
         }
-      }
-
-      for (const image of imagesToProcess) {
-        const productId = `prod-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const product: ProductRecord = {
-          id: productId,
-          title: image.url.includes('placeholder') ? 'Fabric Product' : `Fabric Image ${createdProductIds.length + 1}`,
-          description: 'Captured fabric product ready for review',
-          price: 0,
-          images: [image.url],
-          status: 'available',
-          collections: ["Today's Arrivals"],
-          colors: ['Mixed'],
-          sellerId: 'default',
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          synced: false,
-        };
-        await putProduct(product);
-        createdProductIds.push(productId);
       }
 
       setProductIds(createdProductIds);
       setIsComplete(true);
-
-      const params = new URLSearchParams();
-      params.set('ids', createdProductIds.join(','));
-      setTimeout(() => {
-        router.push(`/review?${params.toString()}`);
-      }, 800);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Processing failed');
     }
   }
 
-  async function runStepWithProgress(step: ProcessingStep, duration: number): Promise<void> {
-    const totalIntervals = 8;
-    const intervalMs = duration / totalIntervals;
-
-    for (let i = 0; i < totalIntervals; i++) {
+  async function compressImages(images: { id: string; url: string }[], stepIndex: number): Promise<void> {
+    const total = images.length;
+    for (let i = 0; i < total; i++) {
       if (abortRef.current) throw new Error('Processing cancelled');
-      await delay(intervalMs);
-      step.progress = Math.min(100, Math.round(((i + 1) / totalIntervals) * 100));
-      setSteps(prev => prev.map(s => s.id === step.id ? { ...s, progress: step.progress } : s));
+      await compressImage(images[i].url);
+      const progress = Math.round(((i + 1) / total) * 100);
+      setSteps(prev => prev.map((s, idx) => idx === stepIndex ? { ...s, progress } : s));
     }
   }
 
-  async function retryStep(step: ProcessingStep): Promise<void> {
-    setError(null);
-    step.status = 'processing';
-    step.progress = 0;
-    step.error = undefined;
-    setSteps(prev => prev.map(s => s.id === step.id ? { ...s, status: 'processing', progress: 0, error: undefined } : s));
-
-    await runStepWithProgress(step, 400);
-    step.status = 'completed';
-    step.progress = 100;
-    setSteps(prev => prev.map(s => s.id === step.id ? { ...s, status: 'completed', progress: 100 } : s));
+  function compressImage(dataUrl: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxDim = 1280;
+        let { width, height } = img;
+        if (width > maxDim) { height = (maxDim / width) * height; width = maxDim; }
+        if (height > maxDim) { width = (maxDim / height) * width; height = maxDim; }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Failed to compress image'));
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve();
+      };
+      img.onerror = () => reject(new Error('Failed to load image for compression'));
+      img.src = dataUrl;
+    });
   }
 
-  function delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+  async function createProducts(images: { id: string; url: string }[], stepIndex: number, createdProductIds: string[]): Promise<void> {
+    const total = images.length;
+    for (let i = 0; i < total; i++) {
+      if (abortRef.current) throw new Error('Processing cancelled');
+      const image = images[i];
+      const productId = `prod-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      let imageUrl = image.url;
+      try {
+        imageUrl = await uploadImageToCloudinary(image.url);
+      } catch (uploadError) {
+        console.error('Cloudinary upload failed, using local URL:', uploadError);
+      }
+      const product: ProductRecord = {
+        id: productId,
+        title: `Fabric Product ${createdProductIds.length + 1}`,
+        description: 'Captured fabric product ready for review',
+        price: 0,
+        images: [imageUrl],
+        status: 'available',
+        collections: ["Today's Arrivals"],
+        colors: [],
+        sellerId: 'default',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        synced: imageUrl !== image.url,
+      };
+      await putProduct(product);
+      createdProductIds.push(productId);
+      const progress = Math.round(((i + 1) / total) * 100);
+      setSteps(prev => prev.map((s, idx) => idx === stepIndex ? { ...s, progress } : s));
+    }
+  }
+
+  async function markReady(stepIndex: number): Promise<void> {
+    await new Promise(resolve => setTimeout(resolve, 300));
   }
 
   return (
@@ -177,6 +187,11 @@ export default function ProcessingPage() {
             <AlertCircle className="h-5 w-5 text-red-500" />
             <p className="text-red-700 text-sm">{error}</p>
           </motion.div>
+        )}
+        {error && !isComplete && (
+          <Button className="w-full mb-6" onClick={() => { setError(null); window.location.reload(); }}>
+            Retry
+          </Button>
         )}
 
         {isComplete ? (
@@ -206,7 +221,6 @@ export default function ProcessingPage() {
         ) : (
           <div className="space-y-6">
             {steps.map((step, index) => {
-              const isCurrent = index === currentStep;
               const isCompleted = step.status === 'completed';
               const isProcessing = step.status === 'processing';
               const isError = step.status === 'error';
@@ -231,7 +245,8 @@ export default function ProcessingPage() {
                     ) : isProcessing ? (
                       <motion.div
                         animate={{ rotate: 360 }}
-                        transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
+                        transition={{ duration: 1, repeat: Infinity, ease: 'linear' }
+                      }
                         className="w-6 h-6 rounded-full bg-primary flex items-center justify-center"
                       >
                         <Loader2 className="h-4 w-4 text-primary-foreground" />

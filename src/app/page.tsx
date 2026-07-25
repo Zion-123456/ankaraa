@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/button';
 import { Navigation } from '@/components/navigation';
 import { Camera, ArrowRight, Package, Clock, CheckCircle2, FileText } from 'lucide-react';
 import { useProducts, useCollections } from '@/hooks';
+import { useRouter } from 'next/navigation';
 
 export default function Home() {
+  const router = useRouter();
   const { data: products = [] } = useProducts();
   const { data: recentCollections = [] } = useCollections();
 
@@ -33,15 +35,15 @@ export default function Home() {
           <h1 className="text-4xl font-semibold tracking-tight mb-4">
             Ready for today&apos;s arrivals?
           </h1>
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.2, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.2, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            >
             <Button
               size="lg"
               className="w-full h-16 text-lg bg-primary hover:bg-primary/90 rounded-2xl shadow-premium"
-              onClick={() => window.location.href = '/capture'}
+              onClick={() => router.push('/capture')}
             >
               <Camera className="h-6 w-6 mr-3" />
               Start Today&apos;s Collection
@@ -119,7 +121,7 @@ export default function Home() {
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.7 + index * 0.1 }}
                 className="group cursor-pointer"
-                onClick={() => window.location.href = '/collections'}
+                onClick={() => router.push('/collections')}
               >
                 <div className="flex items-center justify-between py-4 border-b border-border/50 group-hover:border-border transition-colors">
                   <div>

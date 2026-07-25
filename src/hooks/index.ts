@@ -1,1 +1,1 @@
-export { useProducts, useProduct, useUpsertProduct, useDeleteProduct, useCollections, useUpsertCollection, useSyncQueue, useProcessImages } from './use-database';
+export { useProducts, useProduct, useUpsertProduct, useDeleteProduct, useCollections, useUpsertCollection, useSyncQueue, useProcessImages, processImageFile } from './use-database';

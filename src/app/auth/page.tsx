@@ -6,8 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { User, Mail, Lock, Store } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { putSeller, getAllSellers } from '@/lib/storage/indexeddb';
 
 export default function AuthPage() {
+  const router = useRouter();
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,11 +22,35 @@ export default function AuthPage() {
     e.preventDefault();
     setLoading(true);
     
-    // Simulate authentication
+    try {
+      const sellers = await getAllSellers();
+      const storeSlug = storeName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      
+      if (sellers.length > 0) {
+        await putSeller({
+          ...sellers[0],
+          name: name || sellers[0].name,
+          storeName: storeName || sellers[0].storeName,
+          storeSlug: storeSlug || sellers[0].storeSlug,
+        });
+      } else {
+        await putSeller({
+          id: `seller-${Date.now()}`,
+          name: name || 'Mary Fabrics',
+          email: email,
+          storeName: storeName || 'Mary Fabrics',
+          storeSlug: storeSlug || 'maryfabrics',
+          createdAt: Date.now(),
+        });
+      }
+    } catch {
+      // Ignore storage errors during auth
+    }
+    
     setTimeout(() => {
       setLoading(false);
-      window.location.href = '/';
-    }, 1500);
+      router.push('/');
+    }, 800);
   };
 
   return (

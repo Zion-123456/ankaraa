@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
@@ -15,7 +15,8 @@ export default function ReviewPage() {
   const queryClient = useQueryClient();
   const upsertProduct = useUpsertProduct();
   const router = useRouter();
-  const { data: products = [], isLoading } = useProducts();
+  const { data: allProducts = [], isLoading } = useProducts();
+  const [sessionIds, setSessionIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [editing, setEditing] = useState(false);
   const [editedProduct, setEditedProduct] = useState<ProductRecord | null>(null);
@@ -23,12 +24,23 @@ export default function ReviewPage() {
   const [isMarkingSold, setIsMarkingSold] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && products.length > 0) {
-      setEditedProduct(products[currentIndex]);
-    }
-  }, [isLoading, products, currentIndex]);
+    const params = new URLSearchParams(window.location.search);
+    const ids = params.get('ids')?.split(',').filter(Boolean) || [];
+    setSessionIds(ids);
+  }, []);
 
-  const currentProduct = editedProduct || products[currentIndex];
+  const sessionProducts = useMemo(() => {
+    if (sessionIds.length === 0) return allProducts;
+    return allProducts.filter(p => sessionIds.includes(p.id));
+  }, [allProducts, sessionIds]);
+
+  useEffect(() => {
+    if (!isLoading && sessionProducts.length > 0) {
+      setEditedProduct(sessionProducts[currentIndex]);
+    }
+  }, [isLoading, sessionProducts, currentIndex]);
+
+  const currentProduct = editedProduct || sessionProducts[currentIndex];
 
   const handleSave = async () => {
     if (!editedProduct) return;
@@ -37,7 +49,7 @@ export default function ReviewPage() {
       const updated = { ...editedProduct, updatedAt: Date.now() };
       await putProduct(updated);
       queryClient.setQueryData(['products'], (old: unknown[]) =>
-        old?.map((p, i) => (i === currentIndex ? updated : p)) ?? products
+        old?.map((p, i) => (i === currentIndex ? updated : p)) ?? allProducts
       );
       setEditing(false);
     } catch {
@@ -53,7 +65,7 @@ export default function ReviewPage() {
       const updated = { ...currentProduct, status: 'sold' as const, updatedAt: Date.now() };
       await putProduct(updated);
       queryClient.setQueryData(['products'], (old: unknown[]) =>
-        old?.map((p, i) => (i === currentIndex ? updated : p)) ?? products
+        old?.map((p, i) => (i === currentIndex ? updated : p)) ?? allProducts
       );
       setEditedProduct(updated);
     } catch {
@@ -63,7 +75,7 @@ export default function ReviewPage() {
   };
 
   const handleNext = () => {
-    if (currentIndex < products.length - 1) {
+    if (currentIndex < sessionProducts.length - 1) {
       setCurrentIndex(prev => prev + 1);
       setEditing(false);
     }
@@ -82,13 +94,13 @@ export default function ReviewPage() {
   };
 
   const handleCancel = () => {
-    setEditedProduct(products[currentIndex]);
+    setEditedProduct(sessionProducts[currentIndex]);
     setEditing(false);
   };
 
   const handlePublish = () => {
     const params = new URLSearchParams();
-    params.set('ids', products.map(p => p.id).join(','));
+    params.set('ids', sessionProducts.map(p => p.id).join(','));
     router.push(`/publish?${params.toString()}`);
   };
 
@@ -100,7 +112,7 @@ export default function ReviewPage() {
     );
   }
 
-  if (products.length === 0) {
+  if (sessionProducts.length === 0) {
     return (
       <div className="min-h-screen bg-background pb-24">
         <div className="px-6 pt-12 text-center">
@@ -127,7 +139,7 @@ export default function ReviewPage() {
             <div>
               <h1 className="text-4xl font-semibold tracking-tight mb-2">Review</h1>
               <p className="text-muted-foreground text-lg">
-                {currentIndex + 1} of {products.length} products
+                {currentIndex + 1} of {sessionProducts.length} products
               </p>
             </div>
             <button
@@ -247,7 +259,7 @@ export default function ReviewPage() {
             variant="outline"
             size="lg"
             onClick={handleNext}
-            disabled={currentIndex === products.length - 1}
+            disabled={currentIndex === sessionProducts.length - 1}
             className="flex-1 h-14 rounded-2xl"
           >
             Next
@@ -256,7 +268,7 @@ export default function ReviewPage() {
         </div>
       </div>
 
-      {currentIndex === products.length - 1 && (
+      {currentIndex === sessionProducts.length - 1 && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

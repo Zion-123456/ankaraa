@@ -192,7 +192,7 @@ export function useProcessImages() {
   });
 }
 
-function processImageFile(file: File): Promise<string> {
+export function processImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {

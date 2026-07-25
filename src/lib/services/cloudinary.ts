@@ -1,47 +1,31 @@
-import { v2 as cloudinary } from 'cloudinary';
+const CLOUDINARY_UPLOAD_URL = '/api/upload';
 
-cloudinary.config({
-  cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || '',
-  api_key: process.env.CLOUDINARY_API_KEY || '',
-  api_secret: process.env.CLOUDINARY_API_SECRET || '',
-});
-
-export async function uploadImageToCloudinary(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      if (!e.target?.result) {
-        reject(new Error('Failed to read file for upload'));
-        return;
-      }
-      const arrayBuffer = e.target.result as ArrayBuffer;
-      const buffer = Buffer.from(arrayBuffer);
-      cloudinary.uploader
-        .upload_stream(
-          {
-            resource_type: 'auto',
-            folder: 'ankaraa/products',
-            public_id: `product-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            transformation: [
-              { width: 1920, height: 1920, crop: 'limit', quality: 'auto', fetch_format: 'webp' },
-            ],
-          },
-          (error, result) => {
-            if (error) {
-              reject(error);
-              return;
-            }
-            resolve(result?.secure_url || '');
-          }
-        )
-        .end(buffer);
-    };
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
+async function dataURLtoFile(dataUrl: string, filename: string): Promise<File> {
+  const res = await fetch(dataUrl);
+  const blob = await res.blob();
+  return new File([blob], filename, { type: blob.type || 'image/jpeg' });
 }
 
-export async function uploadImagesToCloudinary(files: File[]): Promise<string[]> {
-  const uploadPromises = files.map((file) => uploadImageToCloudinary(file));
+export async function uploadImageToCloudinary(dataUrl: string): Promise<string> {
+  const file = await dataURLtoFile(dataUrl, `product-${Date.now()}.jpg`);
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await fetch(CLOUDINARY_UPLOAD_URL, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Upload failed' }));
+    throw new Error(error.error || 'Failed to upload image');
+  }
+
+  const result = await response.json();
+  return result.url;
+}
+
+export async function uploadImagesToCloudinary(dataUrls: string[]): Promise<string[]> {
+  const uploadPromises = dataUrls.map((url) => uploadImageToCloudinary(url));
   return Promise.all(uploadPromises);
 }

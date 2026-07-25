@@ -7,6 +7,7 @@ import { Check, Globe, Share2, Copy, ArrowRight, RefreshCw, Loader2 } from 'luci
 import { useRouter } from 'next/navigation';
 import { getAllProducts, putProduct, type ProductRecord } from '@/lib/storage/indexeddb';
 import { getSupabaseClient } from '@/lib/services/supabase';
+import { getAllSellers } from '@/lib/storage/indexeddb';
 
 interface PublishStep {
   id: string;
@@ -30,6 +31,7 @@ export default function PublishPage() {
   const [copied, setCopied] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [shopUrl, setShopUrl] = useState('ankaraa.app/maryfabrics');
 
   useEffect(() => {
     publishCollection();
@@ -46,6 +48,10 @@ export default function PublishPage() {
         setIsPublishing(false);
         return;
       }
+
+      const sellers = await getAllSellers();
+      const seller = sellers[0];
+      const shopUrl = seller ? `${seller.storeSlug}.ankaraa.app` : 'https://ankaraayou.vercel.app';
 
       for (let i = 0; i < steps.length; i++) {
         setCurrentStep(i);
@@ -68,15 +74,26 @@ export default function PublishPage() {
                 collections: product.collections,
                 colors: product.colors,
                 seller_id: product.sellerId,
-                updated_at: new Date(product.updatedAt).toISOString(),
+                updated_at: new Date(Date.now()).toISOString(),
               });
               if (error) throw error;
-
               await putProduct({ ...product, synced: true, updatedAt: Date.now() });
             }
           }
 
           if (i === 1) {
+            const collections = await import('@/lib/storage/indexeddb').then(m => m.getAllCollections());
+            for (const collection of collections) {
+              const { error } = await getSupabaseClient().from('collections').upsert({
+                id: collection.id,
+                name: collection.name,
+                description: collection.description || '',
+                product_ids: collection.productIds,
+                seller_id: collection.sellerId,
+                updated_at: new Date(collection.updatedAt).toISOString(),
+              });
+              if (error) throw error;
+            }
             await new Promise(resolve => setTimeout(resolve, 300));
           }
 
@@ -115,8 +132,6 @@ export default function PublishPage() {
   function delay(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
-
-  const shopUrl = 'ankaraa.app/maryfabrics';
 
   const handleCopy = async () => {
     try {

@@ -7,11 +7,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Navigation } from '@/components/navigation';
 import { User, Store, Phone, Mail, Settings, LogOut, ChevronRight } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
 export default function ProfilePage() {
+  const router = useRouter();
+
   const handleLogout = () => {
-    // In real app, this would call Supabase auth logout
-    window.location.href = '/';
+    router.push('/');
   };
 
   return (
