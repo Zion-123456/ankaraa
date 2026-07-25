@@ -1,7 +1,7 @@
 {
   "name": "Ankaraa - Sell Fabrics. Not Updates.",
   "short_name": "Ankaraa",
-  "description": "Turn today's arrivals into a live catalogue in minutes.",
+  "description": "Turn fabric arrivals into a live catalogue in seconds.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
