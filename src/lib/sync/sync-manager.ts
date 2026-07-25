@@ -4,7 +4,7 @@ import {
   putSyncRecord,
   type SyncRecord,
 } from '@/lib/storage/indexeddb';
-import { supabaseClient } from '@/lib/services/supabase';
+import { getSupabaseClient } from '@/lib/services/supabase';
 
 const MAX_RETRIES = 3;
 const RETRY_DELAY_MS = 2000;
@@ -58,7 +58,7 @@ async function replayProduct(
   payload: Record<string, unknown>
 ): Promise<void> {
   if (action === 'upsert') {
-    await supabaseClient.from('products').upsert({
+    await getSupabaseClient().from('products').upsert({
       id: payload.id as string,
       title: payload.title as string,
       description: (payload.description as string) || '',
@@ -71,7 +71,7 @@ async function replayProduct(
       updated_at: new Date(payload.updatedAt as number).toISOString(),
     });
   } else if (action === 'delete') {
-    await supabaseClient.from('products').delete().eq('id', entityId);
+    await getSupabaseClient().from('products').delete().eq('id', entityId);
   }
 }
 
@@ -81,7 +81,7 @@ async function replayCollection(
   payload: Record<string, unknown>
 ): Promise<void> {
   if (action === 'upsert') {
-    await supabaseClient.from('collections').upsert({
+    await getSupabaseClient().from('collections').upsert({
       id: payload.id as string,
       name: payload.name as string,
       description: (payload.description as string) || '',
@@ -90,7 +90,7 @@ async function replayCollection(
       updated_at: new Date(payload.updatedAt as number).toISOString(),
     });
   } else if (action === 'delete') {
-    await supabaseClient.from('collections').delete().eq('id', entityId);
+    await getSupabaseClient().from('collections').delete().eq('id', entityId);
   }
 }
 
@@ -100,7 +100,7 @@ async function replayImage(
   payload: Record<string, unknown>
 ): Promise<void> {
   if (action === 'upsert') {
-    await supabaseClient.from('images').upsert({
+    await getSupabaseClient().from('images').upsert({
       id: payload.id as string,
       product_id: payload.productId as string,
       url: payload.url as string,
@@ -108,7 +108,7 @@ async function replayImage(
       uploaded: payload.uploaded as boolean,
     });
   } else if (action === 'delete') {
-    await supabaseClient.from('images').delete().eq('id', entityId);
+    await getSupabaseClient().from('images').delete().eq('id', entityId);
   }
 }
 

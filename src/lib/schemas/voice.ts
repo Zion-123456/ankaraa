@@ -10,6 +10,8 @@ export const voiceProductSchema = z.object({
   unit: z.enum(['yards', 'meters', 'pieces']).optional(),
 });
 
+export type VoiceProductInput = z.infer<typeof voiceProductSchema>;
+
 export const voiceRawSchema = z.object({
   transcript: z.string().min(1),
   confidence: z.number().min(0).max(1).optional(),

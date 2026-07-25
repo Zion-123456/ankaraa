@@ -17,7 +17,7 @@ import {
   type CollectionRecord,
   type SyncRecord,
 } from '@/lib/storage/indexeddb';
-import { supabaseClient } from '@/lib/services/supabase';
+import { getSupabaseClient } from '@/lib/services/supabase';
 
 export function useProducts(sellerId?: string) {
   return useQuery<ProductRecord[]>({
@@ -55,7 +55,7 @@ export function useUpsertProduct() {
 
       if (navigator.onLine) {
         try {
-          const { error } = await supabaseClient.from('products').upsert({
+          const { error } = await getSupabaseClient().from('products').upsert({
             id: product.id,
             title: product.title,
             description: product.description || '',
@@ -96,7 +96,7 @@ export function useDeleteProduct() {
 
       if (navigator.onLine) {
         try {
-          await supabaseClient.from('products').delete().eq('id', id);
+          await getSupabaseClient().from('products').delete().eq('id', id);
         } catch {
           await putSyncRecord({
             id: `sync-${Date.now()}`,
@@ -138,7 +138,7 @@ export function useUpsertCollection() {
 
       if (navigator.onLine) {
         try {
-          const { error } = await supabaseClient.from('collections').upsert({
+          const { error } = await getSupabaseClient().from('collections').upsert({
             id: collection.id,
             name: collection.name,
             description: collection.description || '',

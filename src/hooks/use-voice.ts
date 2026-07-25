@@ -1,4 +1,50 @@
+'use client';
+
 import { useState, useCallback, useEffect, useRef } from 'react';
+
+declare global {
+  interface SpeechRecognitionEvent extends Event {
+    resultIndex: number;
+    results: {
+      length: number;
+      item(index: number): {
+        isFinal: boolean;
+        length: number;
+        item(index: number): { transcript: string; confidence: number };
+        [index: number]: { transcript: string; confidence: number };
+      };
+      [index: number]: {
+        isFinal: boolean;
+        length: number;
+        item(index: number): { transcript: string; confidence: number };
+        [index: number]: { transcript: string; confidence: number };
+      };
+    };
+  }
+
+  interface SpeechRecognitionErrorEvent extends Event {
+    error: string;
+    message?: string;
+  }
+
+  interface SpeechRecognition extends EventTarget {
+    continuous: boolean;
+    interimResults: boolean;
+    lang: string;
+    maxAlternatives: number;
+    onresult: ((event: SpeechRecognitionEvent) => void) | null;
+    onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
+    onend: (() => void) | null;
+    start(): void;
+    stop(): void;
+    abort(): void;
+  }
+
+  interface Window {
+    SpeechRecognition: new () => SpeechRecognition;
+    webkitSpeechRecognition: new () => SpeechRecognition;
+  }
+}
 
 interface UseVoiceOptions {
   onResult?: (result: string) => void;

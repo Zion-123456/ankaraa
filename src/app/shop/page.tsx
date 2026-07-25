@@ -7,13 +7,21 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/empty-state';
-import { Search, MessageCircle } from 'lucide-react';
-import { useProducts } from '@/hooks';
+import { Search } from 'lucide-react';
+import { useProducts, useUpsertProduct } from '@/hooks';
 
 export default function ShopPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all');
   const { data: products = [], isLoading } = useProducts();
+  const upsertProduct = useUpsertProduct();
+
+  const handleMarkAsSold = (productId: string) => {
+    const product = products.find(p => p.id === productId);
+    if (product) {
+      upsertProduct.mutate({ ...product, status: 'sold' });
+    }
+  };
 
   const filteredProducts = products.filter(product => {
     const matchesSearch = product.title.toLowerCase().includes(searchQuery.toLowerCase());
@@ -28,11 +36,6 @@ export default function ShopPage() {
       case 'sold': return 'bg-red-500';
       default: return 'bg-gray-500';
     }
-  };
-
-  const handleReserve = (productId: string) => {
-    // In real app, this would open WhatsApp
-    window.open('https://wa.me/2348000000000?text=I would like to reserve this item', '_blank');
   };
 
   return (
@@ -97,15 +100,19 @@ export default function ShopPage() {
                       <Button
                         size="sm"
                         className="w-full"
-                        onClick={() => handleReserve(product.id)}
+                        onClick={() => handleMarkAsSold(product.id)}
                       >
-                        <MessageCircle className="h-4 w-4 mr-1" />
-                        Reserve
+                        Mark as Sold
                       </Button>
                     )}
                     {product.status === 'reserved' && (
-                      <Button size="sm" variant="outline" className="w-full" disabled>
-                        Reserved
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full"
+                        onClick={() => handleMarkAsSold(product.id)}
+                      >
+                        Mark as Sold
                       </Button>
                     )}
                     {product.status === 'sold' && (

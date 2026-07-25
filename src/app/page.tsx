@@ -31,7 +31,7 @@ export default function Home() {
         >
           <p className="text-muted-foreground text-lg mb-2">{getGreeting()}, Mary.</p>
           <h1 className="text-4xl font-semibold tracking-tight mb-4">
-            Ready for today's arrivals?
+            Ready for today&apos;s arrivals?
           </h1>
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
@@ -44,7 +44,7 @@ export default function Home() {
               onClick={() => window.location.href = '/capture'}
             >
               <Camera className="h-6 w-6 mr-3" />
-              Start Today's Collection
+              Start Today&apos;s Collection
               <ArrowRight className="h-6 w-6 ml-3" />
             </Button>
           </motion.div>
@@ -80,7 +80,7 @@ export default function Home() {
         className="px-6 mb-8"
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold">Today's Collection</h2>
+          <h2 className="text-xl font-semibold">Today&apos;s Collection</h2>
           <span className="text-2xl font-light text-muted-foreground">{products.length}</span>
         </div>
         <div className="space-y-3">

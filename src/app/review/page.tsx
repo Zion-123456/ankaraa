@@ -1,34 +1,70 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Navigation } from '@/components/navigation';
-import { ChevronLeft, ChevronRight, Edit2, Check, X, Sparkles, Tag, DollarSign } from 'lucide-react';
-import { useProducts } from '@/hooks';
+import { ChevronLeft, ChevronRight, Edit2, Check, X, Sparkles, Tag, DollarSign, ShoppingBag, Loader2 } from 'lucide-react';
+import { useProducts, useUpsertProduct } from '@/hooks';
+import { getProduct, putProduct, type ProductRecord } from '@/lib/storage/indexeddb';
 
 export default function ReviewPage() {
   const queryClient = useQueryClient();
+  const upsertProduct = useUpsertProduct();
+  const router = useRouter();
   const { data: products = [], isLoading } = useProducts();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [editing, setEditing] = useState(false);
-  const [editedProduct, setEditedProduct] = useState(products[0]);
+  const [editedProduct, setEditedProduct] = useState<ProductRecord | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isMarkingSold, setIsMarkingSold] = useState(false);
 
-  const currentProduct = products[currentIndex];
+  useEffect(() => {
+    if (!isLoading && products.length > 0) {
+      setEditedProduct(products[currentIndex]);
+    }
+  }, [isLoading, products, currentIndex]);
 
-  const handleSave = () => {
-    queryClient.setQueryData(['products'], (old: unknown[]) =>
-      old?.map((p, i) => (i === currentIndex ? editedProduct : p)) ?? products
-    );
-    setEditing(false);
+  const currentProduct = editedProduct || products[currentIndex];
+
+  const handleSave = async () => {
+    if (!editedProduct) return;
+    setIsSaving(true);
+    try {
+      const updated = { ...editedProduct, updatedAt: Date.now() };
+      await putProduct(updated);
+      queryClient.setQueryData(['products'], (old: unknown[]) =>
+        old?.map((p, i) => (i === currentIndex ? updated : p)) ?? products
+      );
+      setEditing(false);
+    } catch {
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleMarkAsSold = async () => {
+    if (!currentProduct) return;
+    setIsMarkingSold(true);
+    try {
+      const updated = { ...currentProduct, status: 'sold' as const, updatedAt: Date.now() };
+      await putProduct(updated);
+      queryClient.setQueryData(['products'], (old: unknown[]) =>
+        old?.map((p, i) => (i === currentIndex ? updated : p)) ?? products
+      );
+      setEditedProduct(updated);
+    } catch {
+    } finally {
+      setIsMarkingSold(false);
+    }
   };
 
   const handleNext = () => {
     if (currentIndex < products.length - 1) {
       setCurrentIndex(prev => prev + 1);
-      setEditedProduct(products[currentIndex + 1]);
       setEditing(false);
     }
   };
@@ -36,7 +72,6 @@ export default function ReviewPage() {
   const handlePrevious = () => {
     if (currentIndex > 0) {
       setCurrentIndex(prev => prev - 1);
-      setEditedProduct(products[currentIndex - 1]);
       setEditing(false);
     }
   };
@@ -47,17 +82,41 @@ export default function ReviewPage() {
   };
 
   const handleCancel = () => {
-    setEditedProduct(currentProduct);
+    setEditedProduct(products[currentIndex]);
     setEditing(false);
   };
 
   const handlePublish = () => {
-    window.location.href = '/publish';
+    const params = new URLSearchParams();
+    params.set('ids', products.map(p => p.id).join(','));
+    router.push(`/publish?${params.toString()}`);
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (products.length === 0) {
+    return (
+      <div className="min-h-screen bg-background pb-24">
+        <div className="px-6 pt-12 text-center">
+          <h1 className="text-3xl font-semibold tracking-tight mb-2">Review</h1>
+          <p className="text-muted-foreground text-lg">No products to review</p>
+          <Button className="mt-4" onClick={() => router.push('/capture')}>
+            Capture Images First
+          </Button>
+        </div>
+        <Navigation />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background pb-24">
-      {/* Header */}
       <div className="px-6 pt-12 pb-6">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -81,7 +140,6 @@ export default function ReviewPage() {
         </motion.div>
       </div>
 
-      {/* Product Card */}
       <div className="px-6">
         <AnimatePresence mode="wait">
           <motion.div
@@ -92,7 +150,6 @@ export default function ReviewPage() {
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
           >
             <div className="relative overflow-hidden rounded-2xl shadow-premium bg-card">
-              {/* Image */}
               <div className="aspect-square relative overflow-hidden">
                 <img
                   src={currentProduct.images[0]}
@@ -100,42 +157,33 @@ export default function ReviewPage() {
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-                
-                {/* AI Confidence Badge */}
-                <div className="absolute top-4 left-4">
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 backdrop-blur-sm text-xs font-medium">
-                    <Sparkles className="h-3 w-3 text-amber-500" />
-                    95% AI Confidence
-                  </div>
-                </div>
               </div>
 
-              {/* Details */}
               <div className="p-6 space-y-4">
                 {editing ? (
                   <div className="space-y-4">
                     <Input
-                      value={editedProduct.title}
-                      onChange={(e) => setEditedProduct({ ...editedProduct, title: e.target.value })}
+                      value={editedProduct?.title || ''}
+                      onChange={(e) => setEditedProduct(prev => prev ? { ...prev, title: e.target.value } : prev)}
                       placeholder="Product title"
                       className="text-lg h-12 rounded-xl"
                     />
                     <Input
-                      value={editedProduct.description || ''}
-                      onChange={(e) => setEditedProduct({ ...editedProduct, description: e.target.value })}
+                      value={editedProduct?.description || ''}
+                      onChange={(e) => setEditedProduct(prev => prev ? { ...prev, description: e.target.value } : prev)}
                       placeholder="Description"
                       className="h-12 rounded-xl"
                     />
                     <Input
                       type="number"
-                      value={editedProduct.price}
-                      onChange={(e) => setEditedProduct({ ...editedProduct, price: parseInt(e.target.value) })}
+                      value={editedProduct?.price || ''}
+                      onChange={(e) => setEditedProduct(prev => prev ? { ...prev, price: parseInt(e.target.value) || 0 } : prev)}
                       placeholder="Price (₦)"
                       className="text-lg h-12 rounded-xl"
                     />
                     <div className="flex gap-3">
-                      <Button size="lg" onClick={handleSave} className="flex-1 rounded-xl">
-                        <Check className="h-5 w-5 mr-2" />
+                      <Button size="lg" onClick={handleSave} className="flex-1 rounded-xl" disabled={isSaving}>
+                        {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5 mr-2" />}
                         Save
                       </Button>
                       <Button size="lg" variant="outline" onClick={handleCancel} className="flex-1 rounded-xl">
@@ -152,11 +200,11 @@ export default function ReviewPage() {
                         {currentProduct.description}
                       </p>
                     </div>
-                    
+
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-foreground">
                         <DollarSign className="h-6 w-6" />
-                        <span className="text-3xl font-bold">{currentProduct.price.toLocaleString()}</span>
+                        <span className="text-3xl font-bold">₦{(currentProduct.price || 0).toLocaleString()}</span>
                       </div>
                     </div>
 
@@ -183,7 +231,6 @@ export default function ReviewPage() {
         </AnimatePresence>
       </div>
 
-      {/* Navigation */}
       <div className="px-6 mt-6">
         <div className="flex items-center gap-4">
           <Button
@@ -209,13 +256,24 @@ export default function ReviewPage() {
         </div>
       </div>
 
-      {/* Publish Button */}
       {currentIndex === products.length - 1 && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="px-6 mt-6"
+          className="px-6 mt-6 space-y-3"
         >
+          {currentProduct.status !== 'sold' && (
+            <Button
+              variant="outline"
+              size="lg"
+              className="w-full h-14 text-base rounded-2xl border-red-500/30 text-red-500 hover:bg-red-500/10"
+              onClick={handleMarkAsSold}
+              disabled={isMarkingSold}
+            >
+              {isMarkingSold ? <Loader2 className="h-5 w-5 animate-spin mr-2" /> : <ShoppingBag className="h-5 w-5 mr-2" />}
+              Mark as Sold
+            </Button>
+          )}
           <Button
             size="lg"
             className="w-full h-16 text-lg bg-primary hover:bg-primary/90 rounded-2xl shadow-premium"

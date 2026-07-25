@@ -1,4 +1,4 @@
-import { productSchema, type ProductInput } from '@/lib/schemas/product';
+import { productSchema } from '@/lib/schemas/product';
 import type { AIProcessingResult } from '@/lib/schemas/ai';
 import { ImageProcessor, type ProcessedImage } from './image-processor';
 

@@ -31,15 +31,15 @@ const defaultConfig: AIPipelineConfig = {
 };
 
 export class AIPipeline {
-  private config: AIPipelineConfig;
+  private configValue: AIPipelineConfig;
   private abortController: AbortController | null = null;
 
   constructor(config?: AIPipelineConfig) {
-    this.config = config || defaultConfig;
+    this.configValue = config || defaultConfig;
   }
 
   get config(): AIPipelineConfig {
-    return this.config;
+    return this.configValue;
   }
 
   get isRunning(): boolean {
