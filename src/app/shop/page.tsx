@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Header } from '@/components/header';
 import { Button } from '@/components/ui/button';
@@ -11,12 +11,22 @@ import { Search } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useProducts } from '@/hooks';
 import { putProduct, type ProductRecord } from '@/lib/storage/indexeddb';
+import { getAllSellers } from '@/lib/storage/indexeddb';
 
 export default function ShopPage() {
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('available');
+  const [storeSlug, setStoreSlug] = useState('shop');
   const { data: products = [], isLoading } = useProducts();
+
+  useEffect(() => {
+    getAllSellers().then(sellers => {
+      if (sellers.length > 0) {
+        setStoreSlug(sellers[0].storeSlug);
+      }
+    }).catch(() => {});
+  }, []);
 
   const publishedProducts = useMemo(() => {
     return products.filter(p => p.status === 'available' || p.status === 'reserved');
@@ -49,7 +59,7 @@ export default function ShopPage() {
 
   return (
     <div className="min-h-screen bg-background pb-20">
-      <Header title="Live Shop" subtitle="maryfabrics" />
+      <Header title="Live Shop" subtitle={storeSlug} />
       
       <div className="px-4 pt-4 space-y-4">
         {/* Search Bar */}

@@ -48,7 +48,42 @@ export default function CapturePage() {
   };
 
   const detectDuplicates = async (newDataUrls: string[]) => {
+    for (const newUrl of newDataUrls) {
+      const newHash = await getImageHash(newUrl);
+      for (const existingUrl of images) {
+        const existingHash = await getImageHash(existingUrl);
+        if (newHash === existingHash) {
+          setDuplicates(prev => [...prev, newUrl]);
+          break;
+        }
+      }
+    }
   };
+
+  async function getImageHash(dataUrl: string): Promise<string> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 8;
+        canvas.height = 8;
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, 8, 8);
+          const data = ctx.getImageData(0, 0, 8, 8).data;
+          let hash = '';
+          for (let i = 0; i < data.length; i += 4) {
+            hash += Math.round((data[i] + data[i + 1] + data[i + 2]) / 3);
+          }
+          resolve(hash);
+        } else {
+          resolve('');
+        }
+      };
+      img.onerror = () => resolve('');
+      img.src = dataUrl;
+    });
+  }
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;

@@ -1,14 +1,35 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Navigation } from '@/components/navigation';
 import { Plus, Clock, FileText } from 'lucide-react';
 import { useCollections } from '@/hooks';
 import { useRouter } from 'next/navigation';
+import { getProduct, getAllProducts } from '@/lib/storage/indexeddb';
 
 export default function CollectionsPage() {
   const router = useRouter();
   const { data: collections = [], isLoading } = useCollections();
+  const [coverImages, setCoverImages] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    async function loadCovers() {
+      const images: Record<string, string> = {};
+      const products = await getAllProducts();
+      for (const collection of collections) {
+        const firstProductId = collection.productIds[0];
+        const product = products.find(p => p.id === firstProductId);
+        if (product?.images[0]) {
+          images[collection.id] = product.images[0];
+        }
+      }
+      setCoverImages(images);
+    }
+    if (collections.length > 0) {
+      loadCovers();
+    }
+  }, [collections]);
 
   return (
     <div className="min-h-screen bg-background pb-24">
@@ -55,7 +76,7 @@ export default function CollectionsPage() {
           {collections.map((collection, index) => {
             const status = collection.synced ? 'published' : 'draft';
             const productCount = collection.productIds.length;
-            const coverImage = `https://via.placeholder.com/400x300/${index % 2 === 0 ? '3b82f6' : 'ef4444'}/ffffff?text=${encodeURIComponent(collection.name)}`;
+            const coverImage = coverImages[collection.id] || `https://via.placeholder.com/400x300/3b82f6/ffffff?text=${encodeURIComponent(collection.name)}`;
             const progress = collection.productIds.length > 0 ? Math.round((collection.productIds.length / 10) * 100) : 0;
             return (
               <motion.div

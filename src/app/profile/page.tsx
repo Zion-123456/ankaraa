@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Header } from '@/components/header';
 import { Button } from '@/components/ui/button';
@@ -8,9 +9,34 @@ import { Input } from '@/components/ui/input';
 import { Navigation } from '@/components/navigation';
 import { User, Store, Phone, Mail, Settings, LogOut, ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { getAllSellers, getAllProducts, getProductsByStatus, type SellerRecord } from '@/lib/storage/indexeddb';
 
 export default function ProfilePage() {
   const router = useRouter();
+  const [seller, setSeller] = useState<SellerRecord | null>(null);
+  const [stats, setStats] = useState({ products: 0, collections: 0, sold: 0, revenue: 0 });
+
+  useEffect(() => {
+    async function loadData() {
+      try {
+        const sellers = await getAllSellers();
+        if (sellers.length > 0) {
+          setSeller(sellers[0]);
+        }
+        const allProducts = await getAllProducts();
+        const sold = allProducts.filter(p => p.status === 'sold');
+        const revenue = sold.reduce((sum, p) => sum + p.price, 0);
+        setStats({
+          products: allProducts.length,
+          collections: 0,
+          sold: sold.length,
+          revenue,
+        });
+      } catch {
+      }
+    }
+    loadData();
+  }, []);
 
   const handleLogout = () => {
     router.push('/');
@@ -33,8 +59,8 @@ export default function ProfilePage() {
                   <User className="h-8 w-8 text-primary" />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-lg">Mary Fabrics</h3>
-                  <p className="text-sm text-muted-foreground">@maryfabrics</p>
+                  <h3 className="font-semibold text-lg">{seller?.name || 'Mary Fabrics'}</h3>
+                  <p className="text-sm text-muted-foreground">@{seller?.storeSlug || 'maryfabrics'}</p>
                 </div>
               </div>
             </CardContent>
@@ -56,7 +82,7 @@ export default function ProfilePage() {
                 <Store className="h-5 w-5 text-muted-foreground" />
                 <div className="flex-1">
                   <p className="text-sm font-medium">Store Name</p>
-                  <p className="text-sm text-muted-foreground">Mary Fabrics</p>
+                  <p className="text-sm text-muted-foreground">{seller?.storeName || 'Mary Fabrics'}</p>
                 </div>
                 <ChevronRight className="h-5 w-5 text-muted-foreground" />
               </div>
@@ -64,7 +90,7 @@ export default function ProfilePage() {
                 <Phone className="h-5 w-5 text-muted-foreground" />
                 <div className="flex-1">
                   <p className="text-sm font-medium">WhatsApp</p>
-                  <p className="text-sm text-muted-foreground">+234 800 000 0000</p>
+                  <p className="text-sm text-muted-foreground">{seller?.phone || '+234 800 000 0000'}</p>
                 </div>
                 <ChevronRight className="h-5 w-5 text-muted-foreground" />
               </div>
@@ -72,7 +98,7 @@ export default function ProfilePage() {
                 <Mail className="h-5 w-5 text-muted-foreground" />
                 <div className="flex-1">
                   <p className="text-sm font-medium">Email</p>
-                  <p className="text-sm text-muted-foreground">mary@fabrics.com</p>
+                  <p className="text-sm text-muted-foreground">{seller?.email || 'mary@fabrics.com'}</p>
                 </div>
                 <ChevronRight className="h-5 w-5 text-muted-foreground" />
               </div>
@@ -93,19 +119,19 @@ export default function ProfilePage() {
             <CardContent>
               <div className="grid grid-cols-2 gap-4">
                 <div className="text-center">
-                  <p className="text-2xl font-bold">156</p>
+                  <p className="text-2xl font-bold">{stats.products}</p>
                   <p className="text-xs text-muted-foreground">Products</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-2xl font-bold">12</p>
+                  <p className="text-2xl font-bold">{stats.collections}</p>
                   <p className="text-xs text-muted-foreground">Collections</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-2xl font-bold">89</p>
+                  <p className="text-2xl font-bold">{stats.sold}</p>
                   <p className="text-xs text-muted-foreground">Sold</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-2xl font-bold">₦850K</p>
+                  <p className="text-2xl font-bold">₦{stats.revenue.toLocaleString()}</p>
                   <p className="text-xs text-muted-foreground">Revenue</p>
                 </div>
               </div>
@@ -136,6 +162,7 @@ export default function ProfilePage() {
               >
                 <LogOut className="h-5 w-5 mr-3" />
                 Logout
+                <ChevronRight className="h-5 w-5 ml-auto" />
               </Button>
             </CardContent>
           </Card>
