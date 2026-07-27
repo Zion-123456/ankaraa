@@ -3,7 +3,7 @@
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Navigation } from '@/components/navigation';
-import { Camera, ArrowRight, Package, Clock, CheckCircle2, FileText } from 'lucide-react';
+import { Camera, ArrowRight, Package, Clock, CheckCircle2, FileText, ShoppingBag } from 'lucide-react';
 import { useProducts, useCollections } from '@/hooks';
 import { useRouter } from 'next/navigation';
 
@@ -12,9 +12,13 @@ export default function Home() {
   const { data: products = [] } = useProducts();
   const { data: recentCollections = [] } = useCollections();
 
-  const preparing = products.filter(p => p.status === 'available').length;
-  const published = products.filter(p => p.status === 'sold').length;
-  const needsReview = products.filter(p => p.status === 'reserved').length;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayTimestamp = today.getTime();
+
+  const received = products.filter(p => (p.intakeDate || p.createdAt) >= todayTimestamp).length;
+  const available = products.filter(p => p.status === 'available').length;
+  const sold = products.filter(p => p.status === 'sold').length;
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -35,11 +39,12 @@ export default function Home() {
           <h1 className="text-4xl font-semibold tracking-tight mb-4">
             Ready for today&apos;s arrivals?
           </h1>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.2, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-            >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 0.2, duration: 0.5, ease: [0.22, 1, 0.36, 1] }
+            }
+          >
             <Button
               size="lg"
               className="w-full h-16 text-lg bg-primary hover:bg-primary/90 rounded-2xl shadow-premium"
@@ -57,20 +62,20 @@ export default function Home() {
             transition={{ delay: 0.4 }}
             className="flex items-center justify-center gap-4 mt-6 text-sm text-muted-foreground"
           >
-            <span className="flex items-center gap-2">
+            <button onClick={() => router.push('/capture')} className="flex items-center gap-2 hover:text-foreground transition-colors">
               <Camera className="h-4 w-4" />
               Capture
-            </span>
+            </button>
             <span className="text-foreground/30">→</span>
-            <span className="flex items-center gap-2">
+            <button onClick={() => router.push('/review')} className="flex items-center gap-2 hover:text-foreground transition-colors">
               <FileText className="h-4 w-4" />
-              AI Prepare
-            </span>
+              Review
+            </button>
             <span className="text-foreground/30">→</span>
-            <span className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4" />
+            <button onClick={() => router.push('/publish')} className="flex items-center gap-2 hover:text-foreground transition-colors">
+              <ShoppingBag className="h-4 w-4" />
               Publish
-            </span>
+            </button>
           </motion.div>
         </motion.div>
       </div>
@@ -83,20 +88,20 @@ export default function Home() {
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-semibold">Today&apos;s Collection</h2>
-          <span className="text-2xl font-light text-muted-foreground">{products.length}</span>
+          <span className="text-2xl font-light text-muted-foreground">{received}</span>
         </div>
         <div className="space-y-3">
           <div className="flex items-center justify-between py-3 border-b border-border/50">
-            <span className="text-muted-foreground">Preparing</span>
-            <span className="font-medium">{preparing}</span>
+            <span className="text-muted-foreground">Received</span>
+            <span className="font-medium">{received}</span>
           </div>
           <div className="flex items-center justify-between py-3 border-b border-border/50">
-            <span className="text-muted-foreground">Published</span>
-            <span className="font-medium">{published}</span>
+            <span className="text-muted-foreground">Available</span>
+            <span className="font-medium">{available}</span>
           </div>
           <div className="flex items-center justify-between py-3">
-            <span className="text-muted-foreground">Needs Review</span>
-            <span className="font-medium">{needsReview}</span>
+            <span className="text-muted-foreground">Sold</span>
+            <span className="font-medium">{sold}</span>
           </div>
         </div>
       </motion.div>

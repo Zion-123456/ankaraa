@@ -4,6 +4,7 @@ import "./globals.css";
 import { registerSW } from "./sw-registration";
 import { QueryProvider } from "@/components/query-provider";
 import { InstallPrompt } from "@/components/install-prompt";
+import { SyncProvider } from "@/components/sync-provider";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -26,7 +27,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   registerSW();
-  
+
   return (
     <html lang="en">
       <head>
@@ -35,7 +36,9 @@ export default function RootLayout({
       </head>
       <body className={inter.className}>
         <QueryProvider>
-          {children}
+          <SyncProvider>
+            {children}
+          </SyncProvider>
           <InstallPrompt />
         </QueryProvider>
       </body>

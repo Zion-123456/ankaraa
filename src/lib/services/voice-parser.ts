@@ -132,6 +132,10 @@ export class VoiceParser {
     return 'pieces';
   }
 
+  parse(transcript: string): VoiceParseResult {
+    return this.parseTranscript(transcript);
+  }
+
   stop(): void {
     if (this.recognition) {
       try {

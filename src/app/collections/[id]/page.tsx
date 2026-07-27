@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { useParams, useRouter } from 'next/navigation';
 import { Navigation } from '@/components/navigation';
-import { ArrowLeft, Edit2, MoreVertical, Tag, DollarSign, CheckCircle2, Clock, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, Edit2, MoreVertical, Tag, DollarSign, CheckCircle2, Clock, ShoppingBag, Truck, Undo2 } from 'lucide-react';
 import { getCollection, getAllProducts, putProduct, type CollectionRecord, type ProductRecord } from '@/lib/storage/indexeddb';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 
 export default function CollectionDetailPage() {
   const params = useParams();
@@ -16,10 +17,27 @@ export default function CollectionDetailPage() {
   const [products, setProducts] = useState<ProductRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [soldProductId, setSoldProductId] = useState<string | null>(null);
+  const [undoableProducts, setUndoableProducts] = useState<Map<string, number>>(new Map());
 
   useEffect(() => {
     loadData();
   }, [collectionId]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setUndoableProducts(prev => {
+        const now = Date.now();
+        const next = new Map(prev);
+        for (const [id, timestamp] of next) {
+          if (now - timestamp > 5 * 60 * 1000) {
+            next.delete(id);
+          }
+        }
+        return next;
+      });
+    }, 10000);
+    return () => clearInterval(interval);
+  }, []);
 
   async function loadData() {
     try {
@@ -39,7 +57,7 @@ export default function CollectionDetailPage() {
     }
   }
 
-  const handleMarkAsSold = async (productId: string) => {
+  const handleMarkAsSold = useCallback(async (productId: string) => {
     setSoldProductId(productId);
     try {
       const product = products.find(p => p.id === productId);
@@ -47,12 +65,30 @@ export default function CollectionDetailPage() {
         const updated = { ...product, status: 'sold' as const, updatedAt: Date.now() };
         await putProduct(updated);
         setProducts(prev => prev.map(p => p.id === productId ? updated : p));
+        setUndoableProducts(prev => new Map(prev).set(productId, Date.now()));
       }
     } catch {
     } finally {
       setSoldProductId(null);
     }
-  };
+  }, [products]);
+
+  const handleUndo = useCallback(async (productId: string) => {
+    try {
+      const product = products.find(p => p.id === productId);
+      if (product && product.status === 'sold') {
+        const updated = { ...product, status: 'available' as const, updatedAt: Date.now() };
+        await putProduct(updated);
+        setProducts(prev => prev.map(p => p.id === productId ? updated : p));
+        setUndoableProducts(prev => {
+          const next = new Map(prev);
+          next.delete(productId);
+          return next;
+        });
+      }
+    } catch {
+    }
+  }, [products]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -62,6 +98,12 @@ export default function CollectionDetailPage() {
       default: return 'bg-gray-500';
     }
   };
+
+  const isUndoable = useCallback((productId: string) => {
+    const timestamp = undoableProducts.get(productId);
+    if (!timestamp) return false;
+    return Date.now() - timestamp <= 5 * 60 * 1000;
+  }, [undoableProducts]);
 
   if (loading) {
     return (
@@ -90,6 +132,19 @@ export default function CollectionDetailPage() {
   const availableCount = products.filter(p => p.status === 'available').length;
   const soldCount = products.filter(p => p.status === 'sold').length;
   const reservedCount = products.filter(p => p.status === 'reserved').length;
+
+  const collectionStock = collection.initialStock ?? products.length;
+  const collectionSold = collection.soldCount ?? soldCount;
+  const collectionAvailable = collection.availableCount ?? availableCount;
+
+  const formatDate = (timestamp: number | undefined) => {
+    if (!timestamp) return 'No delivery date';
+    return new Date(timestamp).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  };
 
   return (
     <div className="min-h-screen bg-background pb-24">
@@ -121,6 +176,13 @@ export default function CollectionDetailPage() {
               </button>
             </div>
           </div>
+
+          {collection.deliveryDate && (
+            <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+              <Truck className="h-4 w-4" />
+              Delivery Date: {formatDate(collection.deliveryDate)}
+            </div>
+          )}
         </motion.div>
       </div>
 
@@ -129,23 +191,23 @@ export default function CollectionDetailPage() {
           <div className="flex-1 bg-accent/30 rounded-2xl p-4">
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
               <CheckCircle2 className="h-4 w-4" />
-              Available
+              Initial Stock
             </div>
-            <p className="text-2xl font-semibold">{availableCount}</p>
-          </div>
-          <div className="flex-1 bg-accent/30 rounded-2xl p-4">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
-              <Clock className="h-4 w-4" />
-              Reserved
-            </div>
-            <p className="text-2xl font-semibold">{reservedCount}</p>
+            <p className="text-2xl font-semibold">{collectionStock}</p>
           </div>
           <div className="flex-1 bg-accent/30 rounded-2xl p-4">
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
               <Tag className="h-4 w-4" />
+              Available
+            </div>
+            <p className="text-2xl font-semibold">{collectionAvailable}</p>
+          </div>
+          <div className="flex-1 bg-accent/30 rounded-2xl p-4">
+            <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+              <ShoppingBag className="h-4 w-4" />
               Sold
             </div>
-            <p className="text-2xl font-semibold">{soldCount}</p>
+            <p className="text-2xl font-semibold">{collectionSold}</p>
           </div>
         </div>
       </div>
@@ -204,7 +266,7 @@ export default function CollectionDetailPage() {
                       </span>
                     </div>
 
-                    {product.status !== 'sold' && (
+                    {product.status !== 'sold' ? (
                       <Button
                         size="sm"
                         className="w-full"
@@ -216,6 +278,21 @@ export default function CollectionDetailPage() {
                       >
                         {soldProductId === product.id ? 'Saving...' : 'Mark as Sold'}
                       </Button>
+                    ) : (
+                      isUndoable(product.id) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="w-full"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleUndo(product.id);
+                          }}
+                        >
+                          <Undo2 className="h-4 w-4 mr-2" />
+                          Undo
+                        </Button>
+                      )
                     )}
                   </div>
                 </div>

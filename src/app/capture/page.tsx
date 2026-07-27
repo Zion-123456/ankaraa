@@ -1,16 +1,18 @@
 'use client';
 
 import { useState, useRef } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Header } from '@/components/header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Navigation } from '@/components/navigation';
-import { Camera, Upload, X, Image as ImageIcon, Mic } from 'lucide-react';
+import { Camera, Upload, X, Image as ImageIcon, Mic, Square } from 'lucide-react';
 import { putImage } from '@/lib/storage/indexeddb';
 import { useCamera } from '@/hooks/use-camera';
+import { useVoice } from '@/hooks/use-voice';
 import { useRouter } from 'next/navigation';
 import { processImageFile } from '@/hooks';
+import { recordVoiceUsed, setVoiceVsTyping } from '@/lib/services/analytics';
 
 export default function CapturePage() {
   const router = useRouter();
@@ -20,8 +22,17 @@ export default function CapturePage() {
   const [isStartingCamera, setIsStartingCamera] = useState(false);
   const [duplicates, setDuplicates] = useState<string[]>([]);
   const [voiceNote, setVoiceNote] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { videoRef, isActive, hasPermission, error, start, stop, capture } = useCamera();
+  const { videoRef, isActive, hasPermission, error: cameraError, start, stop, capture } = useCamera();
+  const { transcript, confidence, start: startVoice, stop: stopVoice, isSupported: voiceSupported, error: voiceHookError } = useVoice({
+    onResult: (result) => {
+      setVoiceNote(result);
+      recordVoiceUsed();
+      setVoiceVsTyping('voice');
+    },
+  });
 
   const addImages = async (files: File[]) => {
     const newImages: string[] = [];
@@ -42,15 +53,17 @@ export default function CapturePage() {
       } catch {
       }
     }
-    setImages(prev => [...prev, ...newImages]);
+    const updatedImages = [...images, ...newImages];
+    setImages(updatedImages);
     setImageIds(prev => [...prev, ...newIds]);
-    detectDuplicates(newImages);
+    detectDuplicates(newImages, updatedImages);
   };
 
-  const detectDuplicates = async (newDataUrls: string[]) => {
+  const detectDuplicates = async (newDataUrls: string[], allDataUrls: string[]) => {
     for (const newUrl of newDataUrls) {
       const newHash = await getImageHash(newUrl);
-      for (const existingUrl of images) {
+      for (const existingUrl of allDataUrls) {
+        if (existingUrl === newUrl) continue;
         const existingHash = await getImageHash(existingUrl);
         if (newHash === existingHash) {
           setDuplicates(prev => [...prev, newUrl]);
@@ -106,7 +119,7 @@ export default function CapturePage() {
           uploaded: false,
           createdAt: Date.now(),
         });
-        detectDuplicates([imageDataUrl]);
+        detectDuplicates([imageDataUrl], [...images, imageDataUrl]);
       } catch {
       }
     }
@@ -124,6 +137,23 @@ export default function CapturePage() {
 
   const handleCameraStop = () => {
     stop();
+  };
+
+  const handleVoiceStart = async () => {
+    setVoiceError(null);
+    setVoiceNote('');
+    setIsListening(true);
+    try {
+      await startVoice();
+    } catch {
+      setIsListening(false);
+      setVoiceError('Failed to start voice recognition');
+    }
+  };
+
+  const handleVoiceStop = () => {
+    stopVoice();
+    setIsListening(false);
   };
 
   const removeImage = (index: number) => {
@@ -145,7 +175,7 @@ export default function CapturePage() {
   return (
     <div className="min-h-screen bg-background pb-20">
       <Header title="Capture" subtitle="Add today's arrivals" />
-      
+
       <div className="px-4 pt-4 space-y-6">
         {/* Camera Viewfinder */}
         {isActive && (
@@ -175,8 +205,8 @@ export default function CapturePage() {
             >
               <X className="h-5 w-5 text-white" />
             </button>
-            {error && (
-              <p className="text-red-400 text-sm text-center py-2">{error}</p>
+            {cameraError && (
+              <p className="text-red-400 text-sm text-center py-2">{cameraError}</p>
             )}
           </motion.div>
         )}
@@ -188,7 +218,7 @@ export default function CapturePage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
             >
-              <Card 
+              <Card
                 className="cursor-pointer hover:shadow-lg transition-shadow"
                 onClick={!isStartingCamera ? handleCameraStart : undefined}
               >
@@ -205,7 +235,7 @@ export default function CapturePage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
             >
-              <Card 
+              <Card
                 className="cursor-pointer hover:shadow-lg transition-shadow"
                 onClick={() => fileInputRef.current?.click()}
               >
@@ -222,14 +252,23 @@ export default function CapturePage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
             >
-              <Card 
+              <Card
                 className="cursor-pointer hover:shadow-lg transition-shadow"
-                onClick={() => setVoiceNote('Blue lace, six yards, eighteen thousand naira.')}
+                onClick={isListening ? handleVoiceStop : handleVoiceStart}
               >
                 <CardContent className="p-6 text-center">
-                  <Mic className="h-10 w-10 mx-auto mb-3 text-primary" />
-                  <p className="font-medium">Voice</p>
-                  <p className="text-xs text-muted-foreground mt-1">Say product details</p>
+                  {isListening ? (
+                    <div className="relative">
+                      <div className="absolute inset-0 bg-red-500/20 rounded-full animate-ping" />
+                      <Square className="h-10 w-10 mx-auto mb-3 text-red-500" />
+                    </div>
+                  ) : (
+                    <Mic className="h-10 w-10 mx-auto mb-3 text-primary" />
+                  )}
+                  <p className="font-medium">{isListening ? 'Stop' : 'Voice'}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {isListening ? 'Listening...' : 'Say product details'}
+                  </p>
                 </CardContent>
               </Card>
             </motion.div>
@@ -246,14 +285,57 @@ export default function CapturePage() {
         />
 
         {/* Voice Note */}
-        {voiceNote && (
+        <AnimatePresence>
+          {(voiceNote || isListening) && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="px-4 py-3 bg-accent/30 rounded-xl"
+            >
+              <div className="flex items-center gap-2 mb-1">
+                <Mic className="h-4 w-4 text-primary" />
+                <p className="text-sm font-medium">Voice note</p>
+                {isListening && (
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500" />
+                  </span>
+                )}
+              </div>
+              {isListening ? (
+                <p className="text-sm text-muted-foreground italic">
+                  {transcript || 'Listening...'}
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">&quot;{voiceNote}&quot;</p>
+              )}
+              {confidence !== null && !isListening && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  Confidence: {Math.round(confidence * 100)}%
+                </p>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {voiceError && (
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="px-4 py-3 bg-accent/30 rounded-xl"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="px-4 py-3 bg-red-500/10 border border-red-500/30 rounded-xl"
           >
-            <p className="text-sm font-medium mb-1">Voice note</p>
-            <p className="text-sm text-muted-foreground">{voiceNote}</p>
+            <p className="text-sm text-red-700">{voiceError}</p>
+          </motion.div>
+        )}
+
+        {voiceHookError && voiceHookError !== 'not-allowed' && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="px-4 py-3 bg-amber-500/10 border border-amber-500/30 rounded-xl"
+          >
+            <p className="text-sm text-amber-700">{voiceHookError}</p>
           </motion.div>
         )}
 
@@ -286,12 +368,13 @@ export default function CapturePage() {
                   setImages([]);
                   setImageIds([]);
                   setDuplicates([]);
+                  setVoiceNote('');
                 }}
               >
                 Clear all
               </Button>
             </div>
-            
+
             <div className="grid grid-cols-2 gap-3">
               {images.map((image, index) => (
                 <motion.div

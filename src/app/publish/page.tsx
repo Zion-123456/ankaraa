@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
-import { Check, Globe, Share2, Copy, ArrowRight, RefreshCw, Loader2 } from 'lucide-react';
+import { Check, Globe, Share2, Copy, ArrowRight, RefreshCw, Loader2, MessageCircle, Store, Clock, Package } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { getAllProducts, putProduct, type ProductRecord } from '@/lib/storage/indexeddb';
 import { getSupabaseClient } from '@/lib/services/supabase';
@@ -32,16 +32,27 @@ export default function PublishPage() {
   const [isPublishing, setIsPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [shopUrl, setShopUrl] = useState('ankaraa.app/maryfabrics');
+  const [whatsappNumber, setWhatsappNumber] = useState<string | null>(null);
+  const [publishTime, setPublishTime] = useState<number | null>(null);
+  const [productCount, setProductCount] = useState(0);
+  const [sessionIds, setSessionIds] = useState<string[]>([]);
 
   useEffect(() => {
-    publishCollection();
+    const params = new URLSearchParams(window.location.search);
+    const ids = params.get('ids')?.split(',').filter(Boolean) || [];
+    setSessionIds(ids);
+    publishCollection(ids);
   }, []);
 
-  async function publishCollection() {
+  async function publishCollection(sessionIds: string[] = []) {
     setIsPublishing(true);
+    const startTime = Date.now();
     try {
       const products = await getAllProducts();
-      const availableProducts = products.filter(p => p.status !== 'sold');
+      let availableProducts = products.filter(p => p.status !== 'sold');
+      if (sessionIds.length > 0) {
+        availableProducts = availableProducts.filter(p => sessionIds.includes(p.id));
+      }
 
       if (availableProducts.length === 0) {
         setPublishError('No products to publish. Please capture and review images first.');
@@ -51,7 +62,10 @@ export default function PublishPage() {
 
       const sellers = await getAllSellers();
       const seller = sellers[0];
-      const shopUrl = seller ? `${seller.storeSlug}.ankaraa.app` : 'https://ankaraayou.vercel.app';
+      const url = seller ? `${seller.storeSlug}.ankaraa.app` : 'https://ankaraayou.vercel.app';
+      setShopUrl(url);
+      setWhatsappNumber(seller?.whatsappNumber || null);
+      setProductCount(availableProducts.length);
 
       for (let i = 0; i < steps.length; i++) {
         setCurrentStep(i);
@@ -110,6 +124,7 @@ export default function PublishPage() {
         }
       }
 
+      setPublishTime(Date.now());
       setIsPublished(true);
     } catch (err) {
       setPublishError(err instanceof Error ? err.message : 'Publishing failed');
@@ -133,14 +148,14 @@ export default function PublishPage() {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
 
-  const handleCopy = async () => {
+  const handleCopy = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(shopUrl);
     } catch {
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  };
+  }, [shopUrl]);
 
   const handleShare = async () => {
     if (navigator.share) {
@@ -155,6 +170,13 @@ export default function PublishPage() {
     }
   };
 
+  const handleWhatsAppShare = useCallback(() => {
+    if (!whatsappNumber) return;
+    const message = `New fabric collection available! View here: https://${shopUrl}`;
+    const encodedMessage = encodeURIComponent(message);
+    window.open(`https://wa.me/${whatsappNumber}?text=${encodedMessage}`, '_blank');
+  }, [whatsappNumber, shopUrl]);
+
   const handleRetry = () => {
     router.replace('/publish');
   };
@@ -166,6 +188,8 @@ export default function PublishPage() {
   const handleDone = () => {
     router.replace('/');
   };
+
+  const formattedPublishTime = publishTime ? new Date(publishTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-6">
@@ -287,9 +311,20 @@ export default function PublishPage() {
             </div>
 
             <h1 className="text-3xl font-semibold tracking-tight mb-2">Published Successfully</h1>
-            <p className="text-muted-foreground text-lg mb-8">
+            <p className="text-muted-foreground text-lg mb-2">
               Your collection is now live
             </p>
+
+            <div className="flex items-center justify-center gap-4 text-sm text-muted-foreground mb-6">
+              <span className="flex items-center gap-1.5">
+                <Clock className="h-4 w-4" />
+                {formattedPublishTime}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Package className="h-4 w-4" />
+                {productCount} product{productCount !== 1 ? 's' : ''}
+              </span>
+            </div>
 
             <div className="bg-accent/30 rounded-2xl p-6 mb-6">
               <div className="flex items-center gap-3 mb-4">
@@ -300,7 +335,7 @@ export default function PublishPage() {
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex gap-2 mb-4">
                 <div className="flex-1 bg-background rounded-xl px-4 py-3 font-mono text-sm border">
                   {shopUrl}
                 </div>
@@ -311,6 +346,35 @@ export default function PublishPage() {
                   className="rounded-xl"
                 >
                   {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                {whatsappNumber && (
+                  <Button
+                    variant="outline"
+                    className="h-12 text-base rounded-xl"
+                    onClick={handleWhatsAppShare}
+                  >
+                    <MessageCircle className="h-5 w-5 mr-2" />
+                    WhatsApp
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  className="h-12 text-base rounded-xl"
+                  onClick={handleCopy}
+                >
+                  <Copy className="h-5 w-5 mr-2" />
+                  Copy Link
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-12 text-base rounded-xl"
+                  onClick={handleViewShop}
+                >
+                  <Store className="h-5 w-5 mr-2" />
+                  View Live Shop
                 </Button>
               </div>
             </div>

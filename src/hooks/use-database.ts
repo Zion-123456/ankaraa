@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, useMutation, useInfiniteQuery } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useEffect, useCallback } from 'react';
 import {
   getDB,
   getAllProducts,
@@ -18,6 +18,7 @@ import {
   type SyncRecord,
 } from '@/lib/storage/indexeddb';
 import { getSupabaseClient } from '@/lib/services/supabase';
+import { processSyncQueue } from '@/lib/sync/sync-manager';
 
 export function useProducts(sellerId?: string) {
   return useQuery<ProductRecord[]>({
@@ -206,7 +207,7 @@ export function processImageFile(file: File): Promise<string> {
         const maxDim = 1920;
         let { width, height } = img;
         if (width > maxDim) { height = (maxDim / width) * height; width = maxDim; }
-        if (height > maxDim) { width = (maxDim / height) * width; height = maxDim; }
+        if (height > maxDim) { width = (maxDim / height) * height; height = maxDim; }
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
@@ -219,4 +220,39 @@ export function processImageFile(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('Failed to read file'));
     reader.readAsDataURL(file);
   });
+}
+
+export function useSyncQueueConsumer() {
+  useEffect(() => {
+    if (navigator.onLine) {
+      processSyncQueue();
+    }
+
+    const handleOnline = () => {
+      processSyncQueue();
+    };
+
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
+}
+
+export function useAutoSync() {
+  useEffect(() => {
+    if (!navigator.onLine) return;
+
+    processSyncQueue();
+
+    const interval = setInterval(() => {
+      if (navigator.onLine) {
+        processSyncQueue();
+      }
+    }, 30000);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, []);
 }

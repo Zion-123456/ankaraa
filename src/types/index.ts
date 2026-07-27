@@ -9,9 +9,14 @@ export interface Product {
   status: ProductStatus;
   collections: string[];
   colors: string[];
+  tags?: string[];
+  sku?: string;
+  confidence?: number;
   createdAt: Date;
   updatedAt: Date;
   sellerId: string;
+  intakeDate?: Date;
+  isNewArrival?: boolean;
 }
 
 export interface Collection {
@@ -19,8 +24,14 @@ export interface Collection {
   name: string;
   description?: string;
   productIds: string[];
-  createdAt: Date;
   sellerId: string;
+  createdAt: Date;
+  updatedAt: Date;
+  initialStock?: number;
+  soldCount?: number;
+  availableCount?: number;
+  deliveryDate?: Date;
+  isNewArrival?: boolean;
 }
 
 export interface Seller {
@@ -43,6 +54,22 @@ export interface ProcessingStep {
 
 export interface AIProcessingResult {
   products: Partial<Product>[];
-  collections: Collection[];
+  collections: Partial<Collection>[];
   steps: ProcessingStep[];
+}
+
+export interface ValidationMetrics {
+  sessionId: string;
+  sellerId: string;
+  startedAt: number;
+  completedAt?: number;
+  captureToPublishMs?: number;
+  aiEditsPerProduct: number[];
+  duplicateDetections: number;
+  voiceUsed: boolean;
+  voiceVsTyping: 'voice' | 'typing';
+  processingTimeMs: number;
+  publishedCount: number;
+  dropOffStep?: string;
+  createdAt: number;
 }

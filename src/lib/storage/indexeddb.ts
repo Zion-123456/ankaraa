@@ -24,6 +24,11 @@ interface AnkaraaDB extends DBSchema {
     key: string;
     value: SyncRecord;
   };
+  metrics: {
+    key: string;
+    value: MetricsRecord;
+    indexes: { 'by-session': string };
+  };
 }
 
 export interface ProductRecord {
@@ -35,10 +40,14 @@ export interface ProductRecord {
   status: 'available' | 'reserved' | 'sold';
   collections: string[];
   colors: string[];
+  sku?: string;
+  confidence?: number;
   sellerId: string;
   createdAt: number;
   updatedAt: number;
   synced: boolean;
+  intakeDate?: number;
+  isNewArrival?: boolean;
 }
 
 export interface CollectionRecord {
@@ -50,6 +59,11 @@ export interface CollectionRecord {
   createdAt: number;
   updatedAt: number;
   synced: boolean;
+  initialStock?: number;
+  soldCount?: number;
+  availableCount?: number;
+  deliveryDate?: number;
+  isNewArrival?: boolean;
 }
 
 export interface SellerRecord {
@@ -82,6 +96,23 @@ export interface SyncRecord {
   createdAt: number;
 }
 
+export interface MetricsRecord {
+  id: string;
+  sessionId: string;
+  sellerId: string;
+  startedAt: number;
+  completedAt?: number;
+  captureToPublishMs?: number;
+  aiEditsPerProduct: number[];
+  duplicateDetections: number;
+  voiceUsed: boolean;
+  voiceVsTyping: 'voice' | 'typing';
+  processingTimeMs: number;
+  publishedCount: number;
+  dropOffStep?: string;
+  createdAt: number;
+}
+
 const DB_NAME = 'ankaraa';
 const DB_VERSION = 1;
 
@@ -111,6 +142,10 @@ export async function getDB(): Promise<IDBPDatabase<AnkaraaDB>> {
       }
       if (!db.objectStoreNames.contains('syncQueue')) {
         db.createObjectStore('syncQueue', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('metrics')) {
+        const metrics = db.createObjectStore('metrics', { keyPath: 'id' });
+        metrics.createIndex('by-session', 'sessionId');
       }
     },
   });
@@ -213,4 +248,68 @@ export async function getAllSellers(): Promise<SellerRecord[]> {
 export async function putSeller(seller: SellerRecord): Promise<void> {
   const db = await getDB();
   await db.put('sellers', seller);
+}
+
+export async function markProductSold(productId: string): Promise<ProductRecord | undefined> {
+  const db = await getDB();
+  const product = await db.get('products', productId);
+  if (!product || product.status === 'sold') return product;
+  const updated: ProductRecord = {
+    ...product,
+    status: 'sold',
+    updatedAt: Date.now(),
+  };
+  await db.put('products', updated);
+  return updated;
+}
+
+export async function undoMarkProductSold(productId: string): Promise<ProductRecord | undefined> {
+  const db = await getDB();
+  const product = await db.get('products', productId);
+  if (!product || product.status !== 'sold') return product;
+  const updated: ProductRecord = {
+    ...product,
+    status: 'available',
+    updatedAt: Date.now(),
+  };
+  await db.put('products', updated);
+  return updated;
+}
+
+export async function getProductsByIntakeDate(sellerId: string): Promise<ProductRecord[]> {
+  const db = await getDB();
+  const all = await db.getAllFromIndex('products', 'by-seller', sellerId);
+  return all.sort((a, b) => (b.intakeDate || b.createdAt) - (a.intakeDate || a.createdAt));
+}
+
+export async function updateCollectionStock(
+  collectionId: string,
+  delta: { initialStock?: number; soldCount?: number; availableCount?: number }
+): Promise<void> {
+  const db = await getDB();
+  const collection = await db.get('collections', collectionId);
+  if (!collection) return;
+  const updated: CollectionRecord = {
+    ...collection,
+    initialStock: delta.initialStock ?? collection.initialStock ?? 0,
+    soldCount: delta.soldCount ?? collection.soldCount ?? 0,
+    availableCount: delta.availableCount ?? collection.availableCount ?? 0,
+    updatedAt: Date.now(),
+  };
+  await db.put('collections', updated);
+}
+
+export async function putMetrics(metrics: MetricsRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('metrics', metrics);
+}
+
+export async function getMetricsBySession(sessionId: string): Promise<MetricsRecord | undefined> {
+  const db = await getDB();
+  return db.getFromIndex('metrics', 'by-session', sessionId);
+}
+
+export async function getAllMetrics(): Promise<MetricsRecord[]> {
+  const db = await getDB();
+  return db.getAll('metrics');
 }

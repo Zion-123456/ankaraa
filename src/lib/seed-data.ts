@@ -21,6 +21,7 @@ export const seedCollections: Collection[] = [
     productIds: [],
     createdAt: new Date(),
     sellerId: 'seller-1',
+    updatedAt: new Date(),
   },
   {
     id: 'col-2',
@@ -29,6 +30,7 @@ export const seedCollections: Collection[] = [
     productIds: [],
     createdAt: new Date(),
     sellerId: 'seller-1',
+    updatedAt: new Date(),
   },
   {
     id: 'col-3',
@@ -37,6 +39,7 @@ export const seedCollections: Collection[] = [
     productIds: [],
     createdAt: new Date(),
     sellerId: 'seller-1',
+    updatedAt: new Date(),
   },
   {
     id: 'col-4',
@@ -45,6 +48,7 @@ export const seedCollections: Collection[] = [
     productIds: [],
     createdAt: new Date(),
     sellerId: 'seller-1',
+    updatedAt: new Date(),
   },
   {
     id: 'col-5',
@@ -53,6 +57,7 @@ export const seedCollections: Collection[] = [
     productIds: [],
     createdAt: new Date(),
     sellerId: 'seller-1',
+    updatedAt: new Date(),
   },
   {
     id: 'col-6',
@@ -61,6 +66,7 @@ export const seedCollections: Collection[] = [
     productIds: [],
     createdAt: new Date(),
     sellerId: 'seller-1',
+    updatedAt: new Date(),
   },
   {
     id: 'col-7',
@@ -69,6 +75,7 @@ export const seedCollections: Collection[] = [
     productIds: [],
     createdAt: new Date(),
     sellerId: 'seller-1',
+    updatedAt: new Date(),
   },
   {
     id: 'col-8',
@@ -77,6 +84,7 @@ export const seedCollections: Collection[] = [
     productIds: [],
     createdAt: new Date(),
     sellerId: 'seller-1',
+    updatedAt: new Date(),
   },
   {
     id: 'col-9',
@@ -85,6 +93,7 @@ export const seedCollections: Collection[] = [
     productIds: [],
     createdAt: new Date(),
     sellerId: 'seller-1',
+    updatedAt: new Date(),
   },
   {
     id: 'col-10',
@@ -93,6 +102,7 @@ export const seedCollections: Collection[] = [
     productIds: [],
     createdAt: new Date(),
     sellerId: 'seller-1',
+    updatedAt: new Date(),
   },
 ];
 

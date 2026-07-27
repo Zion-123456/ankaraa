@@ -5,20 +5,23 @@ import { motion } from 'framer-motion';
 import { Header } from '@/components/header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/empty-state';
-import { Search } from 'lucide-react';
+import { Search, Package } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useProducts } from '@/hooks';
+import { useProducts, useUpsertProduct } from '@/hooks';
 import { putProduct, type ProductRecord } from '@/lib/storage/indexeddb';
-import { getAllSellers } from '@/lib/storage/indexeddb';
+import { getAllSellers, getAllCollections } from '@/lib/storage/indexeddb';
 
 export default function ShopPage() {
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('available');
   const [storeSlug, setStoreSlug] = useState('shop');
+  const [collectionStock, setCollectionStock] = useState<Record<string, { received: number; available: number }>>({});
   const { data: products = [], isLoading } = useProducts();
+  const upsertProduct = useUpsertProduct();
 
   useEffect(() => {
     getAllSellers().then(sellers => {
@@ -28,15 +31,42 @@ export default function ShopPage() {
     }).catch(() => {});
   }, []);
 
-  const publishedProducts = useMemo(() => {
-    return products.filter(p => p.status === 'available' || p.status === 'reserved');
+  useEffect(() => {
+    async function loadCollectionStock() {
+      const collections = await getAllCollections();
+      const stockMap: Record<string, { received: number; available: number }> = {};
+      for (const col of collections) {
+        const received = col.initialStock ?? col.productIds.length ?? 0;
+        const available = col.availableCount ?? col.productIds.filter(id => {
+          const product = products.find(p => p.id === id);
+          return product?.status === 'available' || product?.status === 'reserved';
+        }).length;
+        stockMap[col.id] = { received, available };
+      }
+      setCollectionStock(stockMap);
+    }
+    loadCollectionStock();
   }, [products]);
 
-  const filteredProducts = publishedProducts.filter(product => {
-    const matchesSearch = product.title.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesFilter = selectedFilter === 'all' || product.status === selectedFilter;
-    return matchesSearch && matchesFilter;
-  });
+  const sortedProducts = useMemo(() => {
+    return [...products].sort((a, b) => {
+      const dateCompare = (b.intakeDate || b.createdAt) - (a.intakeDate || a.createdAt);
+      if (dateCompare !== 0) return dateCompare;
+      return b.createdAt - a.createdAt;
+    });
+  }, [products]);
+
+  const publishedProducts = useMemo(() => {
+    return sortedProducts.filter(p => p.status === 'available' || p.status === 'reserved');
+  }, [sortedProducts]);
+
+  const filteredProducts = useMemo(() => {
+    return publishedProducts.filter(product => {
+      const matchesSearch = product.title.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesFilter = selectedFilter === 'all' || product.status === selectedFilter;
+      return matchesSearch && matchesFilter;
+    });
+  }, [publishedProducts, searchQuery, selectedFilter]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -51,18 +81,29 @@ export default function ShopPage() {
     const product = products.find(p => p.id === productId);
     if (!product) return;
     const updated = { ...product, status: 'sold' as const, updatedAt: Date.now() };
-    await putProduct(updated);
-    queryClient.setQueryData(['products'], (old: ProductRecord[] | undefined) =>
-      old?.map((p) => (p.id === productId ? updated : p)) ?? [updated]
-    );
+    await upsertProduct.mutateAsync(updated);
+  };
+
+  const getInventoryLabel = (product: ProductRecord) => {
+    const collections = product.collections;
+    if (!collections || collections.length === 0) return null;
+    const totalReceived = collections.reduce((sum, colId) => {
+      const stock = collectionStock[colId];
+      return sum + (stock?.received ?? 0);
+    }, 0);
+    const totalAvailable = collections.reduce((sum, colId) => {
+      const stock = collectionStock[colId];
+      return sum + (stock?.available ?? 0);
+    }, 0);
+    if (totalReceived === 0 && totalAvailable === 0) return null;
+    return `Available: ${totalAvailable} / Received: ${totalReceived}`;
   };
 
   return (
     <div className="min-h-screen bg-background pb-20">
       <Header title="Live Shop" subtitle={storeSlug} />
-      
+
       <div className="px-4 pt-4 space-y-4">
-        {/* Search Bar */}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-muted-foreground" />
           <Input
@@ -73,7 +114,6 @@ export default function ShopPage() {
           />
         </div>
 
-        {/* Filter Pills */}
         <div className="flex gap-2 overflow-x-auto pb-2">
           {['all', 'available', 'reserved'].map(filter => (
             <Button
@@ -88,7 +128,6 @@ export default function ShopPage() {
           ))}
         </div>
 
-        {/* Products Grid */}
         {filteredProducts.length > 0 ? (
           <div className="grid grid-cols-2 gap-3">
             {filteredProducts.map((product, index) => (
@@ -105,6 +144,11 @@ export default function ShopPage() {
                       alt={product.title}
                       className="w-full h-full object-cover"
                     />
+                    {product.isNewArrival && (
+                      <div className="absolute top-2 left-2">
+                        <Badge variant="secondary">New Arrival</Badge>
+                      </div>
+                    )}
                     <div className="absolute top-2 right-2 w-3 h-3 rounded-full border-2 border-white"
                          style={{ backgroundColor: getStatusColor(product.status) }} />
                   </div>
@@ -115,6 +159,12 @@ export default function ShopPage() {
                     <p className="text-lg font-bold mb-2">
                       ₦{product.price.toLocaleString()}
                     </p>
+                    {product.collections && product.collections.length > 0 && (
+                      <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
+                        <Package className="h-3 w-3" />
+                        {getInventoryLabel(product)}
+                      </p>
+                    )}
                     {product.status === 'available' && (
                       <Button
                         size="sm"

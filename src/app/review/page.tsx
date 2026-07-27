@@ -6,10 +6,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import { Navigation } from '@/components/navigation';
-import { ChevronLeft, ChevronRight, Edit2, Check, X, Sparkles, Tag, DollarSign, ShoppingBag, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Edit2, Check, X, Sparkles, Tag, DollarSign, ShoppingBag, Loader2, Undo2, Eye } from 'lucide-react';
 import { useProducts, useUpsertProduct } from '@/hooks';
-import { getProduct, putProduct, type ProductRecord } from '@/lib/storage/indexeddb';
+import { getProduct, putProduct, type ProductRecord, updateCollectionStock } from '@/lib/storage/indexeddb';
+import { recordEdit } from '@/lib/services/analytics';
 
 export default function ReviewPage() {
   const queryClient = useQueryClient();
@@ -22,6 +24,9 @@ export default function ReviewPage() {
   const [editedProduct, setEditedProduct] = useState<ProductRecord | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isMarkingSold, setIsMarkingSold] = useState(false);
+  const [undoTimeout, setUndoTimeout] = useState<number | null>(null);
+  const [justSoldId, setJustSoldId] = useState<string | null>(null);
+  const [editCounts, setEditCounts] = useState<Record<string, number>>({});
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -36,11 +41,11 @@ export default function ReviewPage() {
 
   useEffect(() => {
     if (!isLoading && sessionProducts.length > 0) {
-      setEditedProduct(sessionProducts[currentIndex]);
+      setCurrentProduct(sessionProducts[currentIndex]);
     }
   }, [isLoading, sessionProducts, currentIndex]);
 
-  const currentProduct = editedProduct || sessionProducts[currentIndex];
+  const [currentProduct, setCurrentProduct] = useState<ProductRecord | null>(null);
 
   const handleSave = async () => {
     if (!editedProduct) return;
@@ -48,10 +53,13 @@ export default function ReviewPage() {
     try {
       const updated = { ...editedProduct, updatedAt: Date.now() };
       await putProduct(updated);
-      queryClient.setQueryData(['products'], (old: unknown[]) =>
-        old?.map((p, i) => (i === currentIndex ? updated : p)) ?? allProducts
-      );
+      queryClient.setQueryData(['products'], (old) => {
+        const products = (old as ProductRecord[] | undefined) ?? allProducts;
+        return products.map((p) => (p.id === updated.id ? updated : p));
+      });
       setEditing(false);
+      setEditCounts(prev => ({ ...prev, [updated.id]: (prev[updated.id] || 0) + 1 }));
+      recordEdit(updated.id);
     } catch {
     } finally {
       setIsSaving(false);
@@ -64,15 +72,58 @@ export default function ReviewPage() {
     try {
       const updated = { ...currentProduct, status: 'sold' as const, updatedAt: Date.now() };
       await putProduct(updated);
-      queryClient.setQueryData(['products'], (old: unknown[]) =>
-        old?.map((p, i) => (i === currentIndex ? updated : p)) ?? allProducts
-      );
-      setEditedProduct(updated);
+      queryClient.setQueryData(['products'], (old) => {
+        const products = (old as ProductRecord[] | undefined) ?? allProducts;
+        return products.map((p) => (p.id === updated.id ? updated : p));
+      });
+      setCurrentProduct(updated);
+      setJustSoldId(updated.id);
+
+      const collections = updated.collections || [];
+      if (collections.length > 0) {
+        const allCollections = await import('@/lib/storage/indexeddb').then(m => m.getAllCollections());
+        const collection = allCollections.find(c => c.name === collections[0]);
+        if (collection) {
+          await updateCollectionStock(collection.id, {
+            soldCount: (collection.soldCount || 0) + 1,
+            availableCount: Math.max(0, (collection.availableCount || collection.productIds.length) - 1),
+          });
+        }
+      }
+
+      const timeout = window.setTimeout(() => {
+        setJustSoldId(null);
+        setUndoTimeout(null);
+      }, 5000);
+      setUndoTimeout(timeout);
     } catch {
     } finally {
       setIsMarkingSold(false);
     }
   };
+
+  const handleUndoSold = async () => {
+    if (!currentProduct || !justSoldId) return;
+    if (undoTimeout) window.clearTimeout(undoTimeout);
+    try {
+      const updated = { ...currentProduct, status: 'available' as const, updatedAt: Date.now() };
+      await putProduct(updated);
+      queryClient.setQueryData(['products'], (old) => {
+        const products = (old as ProductRecord[] | undefined) ?? allProducts;
+        return products.map((p) => (p.id === updated.id ? updated : p));
+      });
+      setCurrentProduct(updated);
+      setJustSoldId(null);
+      setUndoTimeout(null);
+    } catch {
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (undoTimeout) window.clearTimeout(undoTimeout);
+    };
+  }, [undoTimeout]);
 
   const handleNext = () => {
     if (currentIndex < sessionProducts.length - 1) {
@@ -96,6 +147,15 @@ export default function ReviewPage() {
   const handleCancel = () => {
     setEditedProduct(sessionProducts[currentIndex]);
     setEditing(false);
+  };
+
+  const handleLooksGood = () => {
+    setEditing(false);
+    setTimeout(() => {
+      if (currentIndex < sessionProducts.length - 1) {
+        handleNext();
+      }
+    }, 400);
   };
 
   const handlePublish = () => {
@@ -127,6 +187,11 @@ export default function ReviewPage() {
     );
   }
 
+  const confidence = currentProduct?.confidence;
+  const confidencePercent = confidence !== undefined ? Math.round(confidence * 100) : null;
+  const showLooksGood = confidencePercent !== null && confidencePercent > 70 && !editing;
+  const editCount = editCounts[currentProduct?.id || ''] || 0;
+
   return (
     <div className="min-h-screen bg-background pb-24">
       <div className="px-6 pt-12 pb-6">
@@ -153,14 +218,15 @@ export default function ReviewPage() {
       </div>
 
       <div className="px-6">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentIndex}
-            initial={{ opacity: 0, x: 50 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -50 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-          >
+        {currentProduct && (
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={currentIndex}
+              initial={{ opacity: 0, x: 50 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -50 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+            >
             <div className="relative overflow-hidden rounded-2xl shadow-premium bg-card">
               <div className="aspect-square relative overflow-hidden">
                 <img
@@ -169,6 +235,19 @@ export default function ReviewPage() {
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                <div className="absolute top-4 left-4 flex gap-2">
+                  {currentProduct.isNewArrival && (
+                    <Badge className="bg-green-500 text-white">New Arrival</Badge>
+                  )}
+                  {!currentProduct.isNewArrival && (
+                    <Badge variant="secondary" className="bg-white/20 text-white backdrop-blur-sm">Existing Stock</Badge>
+                  )}
+                  {confidencePercent !== null && (
+                    <Badge className="bg-primary/90 text-primary-foreground">
+                      {confidencePercent}% AI
+                    </Badge>
+                  )}
+                </div>
               </div>
 
               <div className="p-6 space-y-4">
@@ -179,6 +258,7 @@ export default function ReviewPage() {
                       onChange={(e) => setEditedProduct(prev => prev ? { ...prev, title: e.target.value } : prev)}
                       placeholder="Product title"
                       className="text-lg h-12 rounded-xl"
+                      autoFocus
                     />
                     <Input
                       value={editedProduct?.description || ''}
@@ -218,6 +298,11 @@ export default function ReviewPage() {
                         <DollarSign className="h-6 w-6" />
                         <span className="text-3xl font-bold">₦{(currentProduct.price || 0).toLocaleString()}</span>
                       </div>
+                      {editCount > 0 && (
+                        <Badge variant="outline" className="text-xs">
+                          {editCount} edit{editCount !== 1 ? 's' : ''}
+                        </Badge>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap gap-2">
@@ -235,13 +320,42 @@ export default function ReviewPage() {
                         </span>
                       ))}
                     </div>
+
+                    {currentProduct.sku && (
+                      <p className="text-xs text-muted-foreground font-mono">SKU: {currentProduct.sku}</p>
+                    )}
                   </div>
                 )}
               </div>
             </div>
-          </motion.div>
-        </AnimatePresence>
-      </div>
+           </motion.div>
+         </AnimatePresence>
+         )}
+       </div>
+
+      {justSoldId === currentProduct?.id && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="px-6 mt-4"
+        >
+          <div className="flex items-center justify-between bg-red-500/10 border border-red-500/30 rounded-xl p-4">
+            <div className="flex items-center gap-2">
+              <ShoppingBag className="h-5 w-5 text-red-500" />
+              <span className="text-sm font-medium text-red-700">Marked as sold</span>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleUndoSold}
+              className="text-red-700 hover:text-red-800"
+            >
+              <Undo2 className="h-4 w-4 mr-1" />
+              Undo
+            </Button>
+          </div>
+        </motion.div>
+      )}
 
       <div className="px-6 mt-6">
         <div className="flex items-center gap-4">
@@ -274,7 +388,17 @@ export default function ReviewPage() {
           animate={{ opacity: 1, y: 0 }}
           className="px-6 mt-6 space-y-3"
         >
-          {currentProduct.status !== 'sold' && (
+          {showLooksGood && (
+            <Button
+              size="lg"
+              className="w-full h-16 text-lg bg-green-600 hover:bg-green-700 rounded-2xl shadow-premium"
+              onClick={handleLooksGood}
+            >
+              <Eye className="h-5 w-5 mr-2" />
+              Looks Good
+            </Button>
+          )}
+          {currentProduct?.status !== 'sold' && (
             <Button
               variant="outline"
               size="lg"
