@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Sparkles, AlertCircle, Loader2, X, Mic } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { getImagesByProduct, putProduct, getAllSellers, type ProductRecord } from '@/lib/storage/indexeddb';
 import { ImageProcessor } from '@/lib/services/image-processor';
 import { MockVisionAnalyzer, MockProductGenerator, StickerRemovalStage, ColorDetectionStage, ProductGenerationStage, VoiceExtractionStage, DefaultProductStage } from '@/lib/services/ai-pipeline-impl';
@@ -30,6 +31,7 @@ const PIPELINE_STEPS: ProcessingStep[] = [
 
 export default function ProcessingPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [steps, setSteps] = useState<ProcessingStep[]>(PIPELINE_STEPS);
   const [currentStep, setCurrentStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +110,7 @@ export default function ProcessingPage() {
 
       setProductIds(createdProductIds);
       setIsComplete(true);
+      queryClient.invalidateQueries({ queryKey: ['products'] });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Processing failed');
       recordDropOff('pipeline');

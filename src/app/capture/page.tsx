@@ -142,11 +142,9 @@ export default function CapturePage() {
   const handleVoiceStart = async () => {
     setVoiceError(null);
     setVoiceNote('');
-    setIsListening(true);
     try {
       await startVoice();
     } catch {
-      setIsListening(false);
       setVoiceError('Failed to start voice recognition');
     }
   };
@@ -154,6 +152,11 @@ export default function CapturePage() {
   const handleVoiceStop = () => {
     stopVoice();
     setIsListening(false);
+    if (!voiceNote && transcript) {
+      setVoiceNote(transcript);
+      recordVoiceUsed();
+      setVoiceVsTyping('voice');
+    }
   };
 
   const removeImage = (index: number) => {
