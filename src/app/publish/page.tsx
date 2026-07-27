@@ -36,6 +36,7 @@ export default function PublishPage() {
   const [publishTime, setPublishTime] = useState<number | null>(null);
   const [productCount, setProductCount] = useState(0);
   const [sessionIds, setSessionIds] = useState<string[]>([]);
+  const [supabaseConfigured, setSupabaseConfigured] = useState(true);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -67,6 +68,14 @@ export default function PublishPage() {
       setWhatsappNumber(seller?.whatsappNumber || null);
       setProductCount(availableProducts.length);
 
+      let supabaseConfiguredLocal = true;
+      try {
+        await getSupabaseClient().from('products').select('id', { head: true, count: 'exact' });
+      } catch (e) {
+        supabaseConfiguredLocal = false;
+      }
+      setSupabaseConfigured(supabaseConfiguredLocal);
+
       for (let i = 0; i < steps.length; i++) {
         setCurrentStep(i);
         setSteps(prev => prev.map((step, index) =>
@@ -77,38 +86,54 @@ export default function PublishPage() {
           await runStepWithProgress(steps[i], 800);
 
           if (i === 0) {
-            for (const product of availableProducts) {
-              const { error } = await getSupabaseClient().from('products').upsert({
-                id: product.id,
-                title: product.title,
-                description: product.description || '',
-                price: product.price,
-                images: product.images,
-                status: product.status,
-                collections: product.collections,
-                colors: product.colors,
-                seller_id: product.sellerId,
-                updated_at: new Date(Date.now()).toISOString(),
-              });
-              if (error) throw error;
-              await putProduct({ ...product, synced: true, updatedAt: Date.now() });
+            if (!supabaseConfiguredLocal) {
+              await new Promise(resolve => setTimeout(resolve, 600));
+            } else {
+              for (const product of availableProducts) {
+                const { error } = await getSupabaseClient().from('products').upsert({
+                  id: product.id,
+                  title: product.title,
+                  description: product.description || '',
+                  price: product.price,
+                  images: product.images,
+                  status: product.status,
+                  collections: product.collections,
+                  colors: product.colors,
+                  seller_id: product.sellerId,
+                  updated_at: new Date(Date.now()).toISOString(),
+                });
+                if (error) throw error;
+                await putProduct({ ...product, synced: true, updatedAt: Date.now() });
+              }
             }
           }
 
           if (i === 1) {
-            const collections = await import('@/lib/storage/indexeddb').then(m => m.getAllCollections());
-            for (const collection of collections) {
-              const { error } = await getSupabaseClient().from('collections').upsert({
-                id: collection.id,
-                name: collection.name,
-                description: collection.description || '',
-                product_ids: collection.productIds,
-                seller_id: collection.sellerId,
-                updated_at: new Date(collection.updatedAt).toISOString(),
-              });
-              if (error) throw error;
+            if (!supabaseConfiguredLocal) {
+              await new Promise(resolve => setTimeout(resolve, 600));
+            } else {
+              const collections = await import('@/lib/storage/indexeddb').then(m => m.getAllCollections());
+              for (const collection of collections) {
+                const { error } = await getSupabaseClient().from('collections').upsert({
+                  id: collection.id,
+                  name: collection.name,
+                  description: collection.description || '',
+                  product_ids: collection.productIds,
+                  seller_id: collection.sellerId,
+                  updated_at: new Date(collection.updatedAt).toISOString(),
+                });
+                if (error) throw error;
+              }
+              await new Promise(resolve => setTimeout(resolve, 300));
             }
-            await new Promise(resolve => setTimeout(resolve, 300));
+          }
+
+          if (i === 2) {
+            if (!supabaseConfiguredLocal) {
+              await new Promise(resolve => setTimeout(resolve, 600));
+            } else {
+              await new Promise(resolve => setTimeout(resolve, 300));
+            }
           }
 
           setSteps(prev => prev.map((step, index) =>
@@ -325,6 +350,13 @@ export default function PublishPage() {
                 {productCount} product{productCount !== 1 ? 's' : ''}
               </span>
             </div>
+
+            {!supabaseConfigured && (
+              <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 mb-6 text-left">
+                <p className="text-sm text-amber-700 font-medium">Cloud sync is not configured</p>
+                <p className="text-xs text-amber-700 mt-1">Your products are saved locally. Connect Supabase to publish your shop online.</p>
+              </div>
+            )}
 
             <div className="bg-accent/30 rounded-2xl p-6 mb-6">
               <div className="flex items-center gap-3 mb-4">
