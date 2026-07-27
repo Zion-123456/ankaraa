@@ -59,58 +59,22 @@ Ankaraa is an AI-powered Catalogue Operating System for fashion retailers. Turn 
    ```
 
 4. **Set up Supabase**
-   
-   - Create a new project at [supabase.com](https://supabase.com)
-   - Go to Project Settings > API to get your URL and anon key
-   - Run the following SQL in your Supabase SQL editor:
-   
-   ```sql
-   -- Enable necessary extensions
-   create extension if not exists "uuid-ossp";
-   
-   -- Create sellers table
-   create table sellers (
-     id uuid primary key default uuid_generate_v4(),
-     name text not null,
-     email text unique not null,
-     phone text,
-     store_name text,
-     store_slug text unique not null,
-     whatsapp_number text,
-     created_at timestamp with time zone default timezone('utc'::text, now())
-   );
-   
-   -- Create collections table
-   create table collections (
-     id uuid primary key default uuid_generate_v4(),
-     name text not null,
-     description text,
-     product_ids uuid[] default array[]::uuid[],
-     created_at timestamp with time zone default timezone('utc'::text, now()),
-     seller_id uuid references sellers(id) on delete cascade
-   );
-   
-   -- Create products table
-   create table products (
-     id uuid primary key default uuid_generate_v4(),
-     title text not null,
-     description text,
-     price numeric not null,
-     images text[] not null,
-     status text check (status in ('available', 'reserved', 'sold')) default 'available',
-     collections text[] default array[]::text[],
-     colors text[] default array[]::text[],
-     created_at timestamp with time zone default timezone('utc'::text, now()),
-     updated_at timestamp with time zone default timezone('utc'::text, now()),
-     seller_id uuid references sellers(id) on delete cascade
-   );
-   
-   -- Create indexes for better performance
-   create index idx_products_seller_id on products(seller_id);
-   create index idx_products_status on products(status);
-   create index idx_collections_seller_id on collections(seller_id);
-   create index idx_sellers_store_slug on sellers(store_slug);
-   ```
+    
+    - Create a new project at [supabase.com](https://supabase.com)
+    - Go to Project Settings > API to get your URL and anon key
+    - Run `supabase/schema.sql` in the Supabase SQL editor
+    - Create a `.env.local` file in the project root:
+      ```env
+      NEXT_PUBLIC_SUPABASE_URL=your_project_url
+      NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key
+      NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
+      CLOUDINARY_API_KEY=your_cloudinary_api_key
+      CLOUDINARY_API_SECRET=your_cloudinary_api_secret
+      ```
+    - Verify connectivity:
+      ```bash
+      npx ts-node --transpile-only scripts/check-supabase.ts
+      ```
 
 5. **Set up Cloudinary**
    
