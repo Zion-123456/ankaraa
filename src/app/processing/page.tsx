@@ -262,6 +262,11 @@ export default function ProcessingPage() {
     window.location.reload();
   };
 
+  const handleCancel = () => {
+    abortRef.current = true;
+    setError('Processing cancelled');
+  };
+
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-6">
       <div className="w-full max-w-md">
@@ -297,6 +302,11 @@ export default function ProcessingPage() {
         {error && !isComplete && (
           <Button className="w-full mb-6" onClick={handleRetry}>
             Retry
+          </Button>
+        )}
+        {!error && !isComplete && (
+          <Button variant="outline" className="w-full mb-6" onClick={handleCancel}>
+            Cancel
           </Button>
         )}
 

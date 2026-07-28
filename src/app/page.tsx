@@ -3,7 +3,7 @@
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Navigation } from '@/components/navigation';
-import { Camera, ArrowRight, Package, Clock, CheckCircle2, FileText, ShoppingBag } from 'lucide-react';
+import { Camera, ArrowRight, Package, Clock, CheckCircle2, FileText, ShoppingBag, Store } from 'lucide-react';
 import { useProducts, useCollections } from '@/hooks';
 import { useRouter } from 'next/navigation';
 
@@ -80,6 +80,38 @@ export default function Home() {
         </motion.div>
       </div>
 
+      {/* Quick Actions */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.45 }}
+        className="px-6 mb-8"
+      >
+        <div className="grid grid-cols-3 gap-3">
+          <button
+            onClick={() => router.push('/capture')}
+            className="flex flex-col items-center gap-2 p-4 bg-accent/30 rounded-2xl hover:bg-accent/50 transition-colors"
+          >
+            <Camera className="h-6 w-6 text-primary" />
+            <span className="text-xs font-medium">Capture</span>
+          </button>
+          <button
+            onClick={() => router.push('/review')}
+            className="flex flex-col items-center gap-2 p-4 bg-accent/30 rounded-2xl hover:bg-accent/50 transition-colors"
+          >
+            <FileText className="h-6 w-6 text-primary" />
+            <span className="text-xs font-medium">Review</span>
+          </button>
+          <button
+            onClick={() => router.push('/shop')}
+            className="flex flex-col items-center gap-2 p-4 bg-accent/30 rounded-2xl hover:bg-accent/50 transition-colors"
+          >
+            <Store className="h-6 w-6 text-primary" />
+            <span className="text-xs font-medium">Shop</span>
+          </button>
+        </div>
+      </motion.div>
+
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -87,21 +119,38 @@ export default function Home() {
         className="px-6 mb-8"
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold">Today&apos;s Collection</h2>
+          <h2 className="text-xl font-semibold">Today&apos;s Progress</h2>
           <span className="text-2xl font-light text-muted-foreground">{received}</span>
         </div>
-        <div className="space-y-3">
-          <div className="flex items-center justify-between py-3 border-b border-border/50">
-            <span className="text-muted-foreground">Received</span>
-            <span className="font-medium">{received}</span>
+        <div className="bg-accent/30 rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center">
+                <Package className="h-5 w-5 text-primary" />
+              </div>
+              <span className="font-medium">Received</span>
+            </div>
+            <span className="text-2xl font-semibold">{received}</span>
           </div>
-          <div className="flex items-center justify-between py-3 border-b border-border/50">
-            <span className="text-muted-foreground">Available</span>
-            <span className="font-medium">{available}</span>
+          <div className="h-px bg-border/50" />
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-green-500/10 rounded-xl flex items-center justify-center">
+                <CheckCircle2 className="h-5 w-5 text-green-500" />
+              </div>
+              <span className="font-medium">Available</span>
+            </div>
+            <span className="text-2xl font-semibold">{available}</span>
           </div>
-          <div className="flex items-center justify-between py-3">
-            <span className="text-muted-foreground">Sold</span>
-            <span className="font-medium">{sold}</span>
+          <div className="h-px bg-border/50" />
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-red-500/10 rounded-xl flex items-center justify-center">
+                <ShoppingBag className="h-5 w-5 text-red-500" />
+              </div>
+              <span className="font-medium">Sold</span>
+            </div>
+            <span className="text-2xl font-semibold">{sold}</span>
           </div>
         </div>
       </motion.div>

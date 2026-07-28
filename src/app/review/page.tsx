@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
@@ -12,6 +12,8 @@ import { ChevronLeft, ChevronRight, Edit2, Check, X, Sparkles, Tag, DollarSign, 
 import { useProducts, useUpsertProduct } from '@/hooks';
 import { getProduct, putProduct, type ProductRecord, updateCollectionStock } from '@/lib/storage/indexeddb';
 import { recordEdit } from '@/lib/services/analytics';
+
+const SWIPE_THRESHOLD = 50;
 
 export default function ReviewPage() {
   const queryClient = useQueryClient();
@@ -27,6 +29,8 @@ export default function ReviewPage() {
   const [undoTimeout, setUndoTimeout] = useState<number | null>(null);
   const [justSoldId, setJustSoldId] = useState<string | null>(null);
   const [editCounts, setEditCounts] = useState<Record<string, number>>({});
+  const touchStartX = useRef(0);
+  const touchEndX = useRef(0);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -158,6 +162,28 @@ export default function ReviewPage() {
     }, 400);
   };
 
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    touchEndX.current = e.touches[0].clientX;
+  };
+
+  const handleTouchEnd = () => {
+    if (editing) return;
+    const diff = touchStartX.current - touchEndX.current;
+    if (Math.abs(diff) > SWIPE_THRESHOLD) {
+      if (diff > 0) {
+        handleNext();
+      } else {
+        handlePrevious();
+      }
+    }
+    touchStartX.current = 0;
+    touchEndX.current = 0;
+  };
+
   const handlePublish = () => {
     const params = new URLSearchParams();
     params.set('ids', sessionProducts.map(p => p.id).join(','));
@@ -219,14 +245,19 @@ export default function ReviewPage() {
 
       <div className="px-6">
         {currentProduct && (
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={currentIndex}
-              initial={{ opacity: 0, x: 50 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -50 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            >
+          <div
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+          >
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentIndex}
+                initial={{ opacity: 0, x: 50 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -50 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+              >
             <div className="relative overflow-hidden rounded-2xl shadow-premium bg-card">
               <div className="aspect-square relative overflow-hidden">
                 <img
@@ -330,7 +361,8 @@ export default function ReviewPage() {
             </div>
            </motion.div>
          </AnimatePresence>
-         )}
+        </div>
+          )}
        </div>
 
       {justSoldId === currentProduct?.id && (

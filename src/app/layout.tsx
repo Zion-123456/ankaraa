@@ -5,6 +5,7 @@ import { registerSW } from "./sw-registration";
 import { QueryProvider } from "@/components/query-provider";
 import { InstallPrompt } from "@/components/install-prompt";
 import { SyncProvider } from "@/components/sync-provider";
+import { ToastProvider } from "@/components/toast-provider";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -37,7 +38,9 @@ export default function RootLayout({
       <body className={inter.className}>
         <QueryProvider>
           <SyncProvider>
-            {children}
+            <ToastProvider>
+              {children}
+            </ToastProvider>
           </SyncProvider>
           <InstallPrompt />
         </QueryProvider>

@@ -307,9 +307,23 @@ export default function CapturePage() {
                 )}
               </div>
               {isListening ? (
-                <p className="text-sm text-muted-foreground italic">
-                  {transcript || 'Listening...'}
-                </p>
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground italic">
+                    {transcript || 'Listening...'}
+                  </p>
+                  {transcript && (
+                    <div className="flex items-center gap-1 h-4">
+                      {[0, 1, 2, 3, 4].map(i => (
+                        <motion.div
+                          key={i}
+                          className="w-1 bg-primary rounded-full"
+                          animate={{ height: [8, 16, 8, 12, 8] }}
+                          transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.1 }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
               ) : (
                 <p className="text-sm text-muted-foreground">&quot;{voiceNote}&quot;</p>
               )}
